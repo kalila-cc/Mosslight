@@ -1,0 +1,25 @@
+const {appURL} = require('../paths.cjs')
+const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
+;(async()=>{
+ const b=await chromium.launch({channel:'chrome',headless:true})
+ try{
+  const p=await b.newPage({viewport:{width:1280,height:760}})
+  const errors=[]
+  p.on('pageerror',e=>{console.error(e);errors.push(e.message)})
+  await p.route('https://api.country.is/**',r=>r.abort())
+  await p.goto(appURL())
+  await p.locator('#clock').click({timeout:3000})
+  await p.getByText('搜城市',{exact:true}).click()
+  await p.locator('input[name="city"]').fill('杭州')
+  await p.getByText('查找',{exact:true}).click()
+  await p.locator('.city').first().click({timeout:10500})
+  await p.waitForFunction(()=>town.sky.status==='live',null,{timeout:10000})
+  console.log('Search and weather:',await p.evaluate(()=>[town.settings.coords.city,town.sky.status,town.sky.locSource]))
+  assert.equal(await p.evaluate(()=>town.settings.coords.city),'杭州')
+  await p.reload()
+  await p.waitForFunction(()=>town.sky.status==='live',null,{timeout:10000})
+  assert.equal(await p.evaluate(()=>town.settings.coords.city),'杭州')
+  console.log('Reload and refresh validated')
+  assert.equal(errors.length,0)
+ }finally{await b.close()}
+})().catch(e=>{console.error(e);process.exit(1)})

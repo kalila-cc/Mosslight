@@ -1,0 +1,13 @@
+# Local installations and generated files
+/node_modules/
+/.cache/
+/dist/
+/artifacts/
+/archive/
+*.log
+.env
+.env.local
+.vs/
+Thumbs.db
+Desktop.ini
+.DS_Store

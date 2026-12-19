@@ -1,0 +1,47 @@
+{
+  "name": "mosslight",
+  "version": "1.9.0",
+  "description": "苔灯日和 · Windows 桌面游戏",
+  "scripts": {
+    "build": "node scripts/build.cjs",
+    "build:dev": "node scripts/build.cjs --dev",
+    "build:windows": "npm run build && powershell.exe -NoProfile -File host/build.ps1",
+    "test": "node --test \"tests/unit/*.test.cjs\"",
+    "test:visual": "node scripts/test.cjs visual",
+    "test:ui": "npm run build:dev && node scripts/test.cjs e2e",
+    "test:host": "npm run build:windows && powershell.exe -NoProfile -File tests/host/run.ps1",
+    "test:online": "npm run build:dev && node scripts/test.cjs online",
+    "verify": "npm test && npm run test:visual && npm run test:ui && npm run test:host",
+    "package": "npm run build:windows && powershell.exe -NoProfile -File scripts/package.ps1",
+    "media:music": "node scripts/media/music-preview.cjs",
+    "media:animals": "node scripts/media/animals-preview.cjs",
+    "media:residents": "node scripts/media/residents-preview.cjs",
+    "media:study": "node scripts/media/study.cjs",
+    "media:folio": "node scripts/media/folio.cjs",
+    "media:reel": "node scripts/media/reel.cjs",
+    "test:stress": "node tests/stress/quick-invite.cjs && node tests/stress/crowd-check.cjs",
+    "test:production": "npm run build && node tests/e2e/production.cjs",
+    "clean": "powershell.exe -NoProfile -File scripts/clean.ps1",
+    "media:east": "node scripts/media/east.cjs",
+    "media:gulls": "node scripts/media/gulls.cjs",
+    "media:lang": "node scripts/media/lang.cjs",
+    "media:bay": "node scripts/media/bay.cjs"
+  },
+  "type": "commonjs",
+  "dependencies": {
+    "@phosphor-icons/react": "^2.1.10",
+    "framer-motion": "^15.0.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.0",
+    "postcss": "^8.5.35",
+    "tailwindcss": "^3.4.17"
+  }
+}

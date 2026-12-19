@@ -1,0 +1,18 @@
+=== 苔灯日和 · 四季配乐 / Music ===
+《麦香小巷》《晚风过桥》《萤火邮局》均为原创曲目，各有春夏秋冬四版。
+以下乐器单音经过剪裁、移调、调音、包络与空间混音处理。
+Individual instrument recordings were trimmed, tuned, transposed, shaped and mixed into original scores.
+
+Salamander Grand Piano v3 by Alexander Holm
+https://github.com/sfzinstruments/SalamanderGrandPiano
+Creative Commons Attribution 3.0 Unported
+https://creativecommons.org/licenses/by/3.0/
+
+Versilian Studios Chamber Orchestra 2, Community Edition
+https://github.com/sgossner/VSCO-2-CE
+Versilian Community Sample Library
+https://github.com/sgossner/VCSL
+Meta Open Sound, Meta Nylon Guitar (individual instrument notes)
+https://github.com/facebookincubator/Meta-open-sound/tree/main/systems/instruments/meta-nylon-guitar
+The three libraries above are CC0 1.0
+https://creativecommons.org/publicdomain/zero/1.0/
