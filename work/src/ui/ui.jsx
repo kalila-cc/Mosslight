@@ -1,3 +1,4 @@
+import {MusicPack,MusicStorage,GetMusic,musicTitles} from './music.jsx'
 import {musicTrack} from '../audio/player.js'
 import {Fields} from './atlas.jsx'
 import {stories} from '../regions/stories.js'
@@ -17,7 +18,7 @@ import {launch,weatherName,NORMAL_ZOOM,MIN_ZOOM,MAX_ZOOM} from '../game.js'
 const root=createRoot(document.getElementById('root'))
 const fmt=n=>String(n).padStart(2,'0')
 const hm=d=>fmt(d.getHours())+':'+fmt(d.getMinutes())
-const title={fields:'菜园手册',animals:'换主角',invite:'约朋友',time:'小镇时间',settings:document.title+' · 设置',journal:'小镇手记',weather:'天气与晨昏',person:'居民小传',help:'游玩指南'}
+const title={music:'四季配乐',fields:'菜园手册',animals:'换主角',invite:'约朋友',time:'小镇时间',settings:document.title+' · 设置',journal:'小镇手记',weather:'天气与晨昏',person:'居民小传',help:'游玩指南'}
 const spring={type:'spring',stiffness:450,damping:33}
 function Painting({what,size=36,a,night,season}){
  const ref=useRef()
@@ -117,9 +118,10 @@ function HUD({m}){
  </>
 }
 function toggleMusic(m){
- m.config('music',m.settings.music?0:m.settings.musicLast)
+ m.config('music',m.musicVolume?0:m.settings.musicLast)
 }
 function desktopMusic(m){
+ if(!m.musicReady)return m.musicPanel()
  toggleMusic(m)
  m.toast(m.settings.music?musicTitles[musicTrack(m.musicPeriod)]+' · '+seasonNames[m.season]+musicPeriods[m.musicPeriod]:'音乐已关闭',1800)
 }
@@ -197,10 +199,10 @@ function Weather({m}){
  <p className="fine mt-2">天气数据 © <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>，按 <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> 授权，已映射为场景天气。</p>
  </>
 }
-const musicTitles={day:'《麦香小巷》',evening:'《晚风过桥》',night:'《萤火邮局》'}
 const musicPeriods={morning:'清晨',day:'白天',evening:'傍晚',night:'夜晚'}
 function MusicSetting({m}){
- const {music=0}=m.settings, on=music>0
+ if(!m.musicReady)return <GetMusic m={m}/>
+ const music=m.musicVolume, on=music>0
  const status=on?m.musicStatus:'off'
  const adjust=delta=>m.config('music',Math.min(100,Math.max(0,music+delta)))
  return <div className="opt music-setting" role="group" aria-label="背景音乐">
@@ -216,6 +218,7 @@ function MusicSetting({m}){
    <button aria-label="提高音量" disabled={music>=100} onClick={()=>adjust(5)}><Plus size={16} weight="bold"/></button>
    <button role="switch" aria-label="背景音乐" aria-checked={on} className="switch" onClick={()=>toggleMusic(m)}><i/></button>
   </div>
+  <MusicStorage m={m}/>
   {status==='loading'&&<span className="small w-full" role="status">正在加载音乐…</span>}
   {(status==='blocked'||status==='error')&&<button className="link" onClick={()=>m.retryMusic()}>{status==='blocked'?'点击播放音乐':'音乐加载失败，点击重试'}</button>}
  </div>
@@ -227,7 +230,7 @@ function Settings({m}){
  <button className="go" onClick={()=>m.panelTo('time')}><span className="row"><ClockClockwise size={21}/>小镇时间</span><span className="row">{m.manual?'手动':'系统'}　{hm(new Date(m.displayTime()))}<CaretRight/></span></button>
  <SeasonLink m={m}/>
  <MusicSetting m={m}/>
- {c.music>0&&<Toggle label="海浪、溪水和风铃声" value={c.ambient} change={set('ambient')}/>}
+ {m.musicVolume>0&&<Toggle label="海浪、溪水和风铃声" value={c.ambient} change={set('ambient')}/>}
  <Setting label="自动换主角" value={c.auto} options={[[0,'关闭'],[3,'3 分'],[10,'10 分'],[30,'30 分']]} change={set('auto')}/>
  <div className="opt"><label htmlFor="zoom">镜头远近</label><div className="row"><input type="range" min={MIN_ZOOM} max={MAX_ZOOM} step=".01" id="zoom" value={m.cameraZoom()} onChange={e=>set('zoom')(+e.target.value)}/><button className="link w-12" onClick={()=>m.config('zoom',NORMAL_ZOOM)} title="恢复默认">{Math.round(m.cameraZoom()*100)}%</button></div></div>
  <Setting label="绘制帧率" value={c.fps} options={[[15,'15'],[24,'24'],[30,'30'],[45,'45']]} change={set('fps')}/>
@@ -351,7 +354,7 @@ function Modal({m}){
   <header className="flex items-center justify-between"><h2>{label}</h2>
    <button aria-label="关闭" onClick={()=>m.panelTo('')}><X size={22} weight="bold"/></button></header>
   <div className="scroll">
-   {name==='map'?<District m={m}/>:name==='fields'?<Fields m={m}/>:name==='animals'||name==='invite'?<CastPicker m={m}/>:name==='settings'?<Settings m={m}/>:name==='weather'?<Weather m={m}/>:name==='journal'?<Journal m={m}/>:name==='person'?<Profile m={m} a={m.byId(m.person)}/>:<Help/>}
+   {name==='music'?<MusicPack m={m}/>:name==='map'?<District m={m}/>:name==='fields'?<Fields m={m}/>:name==='animals'||name==='invite'?<CastPicker m={m}/>:name==='settings'?<Settings m={m}/>:name==='weather'?<Weather m={m}/>:name==='journal'?<Journal m={m}/>:name==='person'?<Profile m={m} a={m.byId(m.person)}/>:<Help/>}
   </div></motion.section></motion.div>
 }
 function UI({m}){

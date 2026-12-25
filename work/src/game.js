@@ -1,4 +1,5 @@
 import {dune} from './simulation/coast.js'
+import {createLibrary} from './audio/library.js'
 import {createMusic,musicPeriod} from './audio/player.js'
 import {seasonNames,seasonSetting,localSeason} from './simulation/seasons.js'
 import {createFarm,workerName} from './simulation/farm.js'
@@ -21,14 +22,23 @@ export function launch(el,render){
  let m,scene,pan,covered=false,savedAt=0,updateAt=0,toastEnd=0,switchAt=0,lastDraw=0,lastCheck=0
  let interaction=false,lastTripLabel
  const fieldResults=[]
+ const library=createLibrary(import.meta.env.MUSIC,()=>{
+  if(!m?.life)return
+  const ready=library.phase==='ready'
+  if(ready!==m.musicReady)syncMusic()
+  if(m.panel==='music'||m.panel==='settings')notify()
+ })
  const music=createMusic(status=>{
   m.musicStatus=status
   if(m.panel==='settings')notify()
   else if(status==='error')toast('音乐没能加载，打开小镇设置可以重试')
- })
+ },library.read)
+ // A saved volume never authorizes a download.
  function syncMusic(){
-  music.sync(m.season,m.musicPeriod,m.settings.music)
-  if(m.world&&m.settings.music)music.surroundings(m.settings.ambient?soundAt(m,Date.now()):null)
+  m.musicReady=library.phase==='ready'
+  m.musicVolume=m.musicReady?m.settings.music:0
+  music.sync(m.season,m.musicPeriod,m.musicVolume)
+  if(m.world&&m.musicVolume)music.surroundings(m.settings.ambient?soundAt(m,Date.now()):null)
  }
  const volume=v=>Number.isFinite(v)?clamp(Math.round(v),0,100):0
  function notify(){
@@ -124,8 +134,24 @@ export function launch(el,render){
   delete m.followZoom
   m.settings.zoom=clamp(value,MIN_ZOOM,MAX_ZOOM)
  }
+ function musicPanel(){
+  m.musicReturn=m.panel==='settings'?'settings':''
+  panel('music')
+ }
+ async function getMusic(){
+  if(!await library.download())return
+  config('music',m.settings.musicLast)
+  if(m.panel==='music')panel(m.musicReturn)
+  if(!m.panel)toast('四季配乐已下载')
+ }
+ async function removeMusic(){
+  if(!await library.remove())return
+  config('music',0)
+  if(m.panel==='music')panel(m.musicReturn)
+ }
  function config(k,v){
   if(k==='season')return setSeason(v)
+  if(k==='music'&&v>0&&!m.musicReady)return musicPanel()
   m.settings[k]=v
   if(k==='music'){
    m.settings.music=volume(v)
@@ -518,7 +544,7 @@ export function launch(el,render){
   settings.musicLast=settings.music||volume(settings.musicLast)||35
   settings.zoom=clamp(Number(settings.zoom)||NORMAL_ZOOM,MIN_ZOOM,MAX_ZOOM)
   m={id:saved?.hero||'mochi',settings,view:null,dragging:false,manual:false,displayTime,setHour,setSeason,previewSeason,seasonPreview:null,invite,wide,desktop:false,native:!!host,deck:false,hide:false,tool:'',notice:'',panel:'',effects:[],
-   whileVisible,cancelScope,retryMusic:music.retry,cameraZoom,visit,showFarm,tend,takeAlong,journey,observe,openMap,skipRide,cancelRide,realSeconds:()=>Date.now()/1000,farm:createFarm(saved?.farm,Date.now()),crowded,profile,photo,recenter,config,follow,random,command,panelTo:panel,selectTool,hideUI:hide,switchMode,toast,
+   library,musicPanel,getMusic,removeMusic,whileVisible,cancelScope,retryMusic:music.retry,cameraZoom,visit,showFarm,tend,takeAlong,journey,observe,openMap,skipRide,cancelRide,realSeconds:()=>Date.now()/1000,farm:createFarm(saved?.farm,Date.now()),crowded,profile,photo,recenter,config,follow,random,command,panelTo:panel,selectTool,hideUI:hide,switchMode,toast,
    byId(id){return m.world?.member(id)},hero(){return m.byId(m.id)}}
   m.weather=window.TownWeather.create({mode:settings.mode,coords:settings.coords,season:()=>m.season,onChange:()=>{if(m.weather){refreshSky();notify()}}})
   refreshSky()
@@ -550,9 +576,9 @@ export function launch(el,render){
   window.addEventListener('keydown',keyboard)
   window.addEventListener('pointerdown',music.unlock,true)
   window.addEventListener('keydown',music.unlock,true)
-  window.addEventListener('pagehide',e=>{save();if(!e.persisted)music.destroy()})
+  window.addEventListener('pagehide',e=>{save();if(!e.persisted){music.destroy();library.dispose()}})
   document.addEventListener('visibilitychange',()=>{if(document.hidden)save();visibilityChanged()})
-  step();notify();m.weather.start();save()
+  step();notify();m.weather.start();save();library.init()
   if(import.meta.env?.DEV)window.town=m
  }
  if(host){

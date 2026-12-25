@@ -1,0 +1,124 @@
+name: Windows release
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and test Windows x64
+    if: github.event_name == 'workflow_dispatch' || !github.event.deleted
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: work
+    outputs:
+      sha256: ${{ steps.package.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Check version and tag
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $lock = Get-Content package-lock.json -Raw | ConvertFrom-Json -AsHashtable
+          if ($version -notmatch '^\d+\.\d+\.\d+$' -or $lock.version -ne $version -or $lock.packages[''].version -ne $version) {
+            throw 'Check the package and lockfile versions.'
+          }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version") {
+            throw "Expected v$version, got $env:GITHUB_REF_NAME"
+          }
+          $notes = "docs/releases/v$version.md"
+          if (Test-Path -LiteralPath $notes) {
+            New-Item -ItemType Directory -Path dist -Force | Out-Null
+            Copy-Item -LiteralPath $notes -Destination dist/RELEASE.md
+          }
+
+      - run: npm ci --no-audit --no-fund
+      - run: npm run package
+      - name: Verify native version, saves and desktop input
+        run: powershell.exe -NoProfile -File tests/host/run.ps1 -Headless
+
+      - name: Check every file in the Windows ZIP
+        id: package
+        run: |
+          $zip = 'dist/Mosslight-Windows-x64.zip'
+          Expand-Archive -LiteralPath $zip -DestinationPath dist/unpacked
+          function Get-GameFiles($root) {
+            $base = (Resolve-Path -LiteralPath $root).Path
+            foreach ($file in Get-ChildItem -LiteralPath $base -Recurse -File -Force) {
+              $name = [IO.Path]::GetRelativePath($base, $file.FullName)
+              "$name $((Get-FileHash -LiteralPath $file.FullName).Hash)"
+            }
+          }
+          $built = Get-GameFiles dist/Mosslight
+          $packed = Get-GameFiles dist/unpacked/Mosslight
+          if (Compare-Object $built $packed -CaseSensitive) { throw 'The ZIP differs from the tested build.' }
+          $hash = (Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant()
+          "sha256=$hash" >> $env:GITHUB_OUTPUT
+          "Mosslight-Windows-x64.zip · SHA-256 $hash" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Check optional music, resume and offline playback
+        run: node tests/e2e/music-download.cjs dist/unpacked/Mosslight/app/index.html
+      - name: Test the unpacked game at 720p through 4K
+        run: node tests/e2e/production.cjs dist/unpacked/Mosslight/app/index.html
+      - run: npm test
+
+      - name: Pass the verified ZIP to the release job
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-x64
+          path: |
+            work/dist/Mosslight-Windows-x64.zip
+            work/dist/RELEASE.md
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-x64
+          digest-mismatch: error
+      - name: Publish only the tested commit and asset
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA256: ${{ needs.build.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          archive=Mosslight-Windows-x64.zip
+          echo "$EXPECTED_SHA256  $archive" | sha256sum --check
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
+          if [[ "$commit" != "$GITHUB_SHA" ]]; then
+            echo 'The tag changed since this build started.' >&2
+            exit 1
+          fi
+          notes=(--generate-notes)
+          if [[ -s RELEASE.md ]]; then notes=(--notes-file RELEASE.md); fi
+          gh release create "$GITHUB_REF_NAME" "$archive" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "苔灯日和 $GITHUB_REF_NAME" "${notes[@]}"

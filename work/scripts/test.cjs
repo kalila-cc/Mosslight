@@ -4,7 +4,7 @@ const {spawnSync} = require('node:child_process')
 const root = path.resolve(__dirname, '..')
 const suites = {
   visual: ['measure-test', 'motion-test', 'art-test', 'breeze', 'occlusion-test', 'pond-proof', 'season-proof', 'mist-test', 'region-sightlines'],
-  e2e: ['smoke-test', 'acceptance', 'check', 'render-test', 'clock-test', 'season-test', 'pan-test', 'desktop-weather', 'follow-camera', 'east-test', 'world-map-clicks', 'telescope-test', 'regions-test', 'seating-test', 'residents-test', 'music-test'],
+  e2e: ['smoke-test', 'acceptance', 'check', 'render-test', 'clock-test', 'season-test', 'pan-test', 'desktop-weather', 'follow-camera', 'east-test', 'world-map-clicks', 'telescope-test', 'regions-test', 'seating-test', 'residents-test', 'music-test', 'music-download'],
   online: ['city']
 }
 const group = process.argv[2]

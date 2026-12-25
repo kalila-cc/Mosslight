@@ -1,6 +1,7 @@
-// Serve the dev bundle on a virtual same-origin URL so Chrome can fetch Ogg files.
+// Play the production recordings through the same download and storage path.
 // No server, network traffic, persistent profile or audible output.
 const {appURL}=require('../paths.cjs')
+const catalog=require('../../scripts/music-catalog.cjs').musicCatalog()
 const fs=require('node:fs'), {fileURLToPath}=require('node:url'), path=require('node:path')
 const {chromium}=require('playwright-core'), assert=require('node:assert/strict')
 ;(async()=>{
@@ -8,17 +9,28 @@ const {chromium}=require('playwright-core'), assert=require('node:assert/strict'
  try{
   const p=await browser.newPage({viewport:{width:1080,height:720},timezoneId:'UTC',reducedMotion:'reduce',serviceWorkers:'block'})
   p.setDefaultTimeout(12000)
-  const errors=[],tracks=[],origin='http://127.0.0.1:8765',dir=path.dirname(fileURLToPath(appURL()))
+  const errors=[],downloads=[],origin='http://127.0.0.1:8765',dir=path.dirname(fileURLToPath(appURL()))
   p.on('pageerror',e=>errors.push(e.message))
   await p.route('**/*',route=>{
    const url=new URL(route.request().url())
+   if(url.href.startsWith(catalog.raw)){
+    const key=path.basename(url.pathname,'.ogg')
+    if(!catalog.tracks[key])return route.abort()
+    downloads.push(key)
+    return route.fulfill({path:path.resolve(__dirname,'../../src/audio/music',key+'.ogg'),headers:{'Access-Control-Allow-Origin':'*'}})
+   }
    if(url.origin!==origin||!/^\/[a-zA-Z0-9_./-]+$/.test(url.pathname)||url.pathname.split('/').includes('..'))return route.abort()
-   if(url.pathname.endsWith('.ogg'))tracks.push(url.pathname)
    const file=path.join(dir,url.pathname)
    return route.fulfill(fs.existsSync(file)?{path:file}:{status:404})
   })
   await p.clock.setFixedTime(new Date('2026-04-12T12:00:00Z'))
-  await p.addInitScript(()=>{
+  await p.addInitScript(names=>{
+   window.reads=[]
+   const get=IDBObjectStore.prototype.get
+   IDBObjectStore.prototype.get=function(id){
+    if(this.name==='tracks')reads.push(names[id])
+    return get.call(this,id)
+   }
    const host=new EventTarget()
    window.chrome=window.chrome||{}
    Object.defineProperty(window.chrome,'webview',{value:host})
@@ -36,7 +48,8 @@ const {chromium}=require('playwright-core'), assert=require('node:assert/strict'
     start.apply(this,args)
     if(this.loop)loops.push(this)
    }
-  })
+  },Object.fromEntries(Object.entries(catalog.tracks).map(([name,track])=>[track.hash,name])))
+  const readCount=()=>p.evaluate(()=>reads.length)
   const toggle=p.getByRole('switch',{name:'背景音乐'})
   const volume=async value=>{
    assert.equal(await p.evaluate(()=>town.settings.music),value)
@@ -44,22 +57,22 @@ const {chromium}=require('playwright-core'), assert=require('node:assert/strict'
   }
   const playing=async(season,period)=>{
    await p.waitForFunction(([s,t])=>town.season===s&&town.musicPeriod===t&&town.musicStatus==='playing',[season,period])
-   assert.equal(tracks.at(-1),'/music/'+season+'-'+(period==='morning'?'day':period)+'.ogg')
+   assert.equal(await p.evaluate(()=>reads.at(-1)),season+'-'+(period==='morning'?'day':period))
    assert(await p.evaluate(()=>loops.at(-1)?.buffer.duration>0))
   }
   await p.goto(origin+'/index.html')
   await p.locator('#clock').waitFor()
   await p.keyboard.press('s')
-  await toggle.waitFor()
-  await volume(0)
-  assert.deepEqual(tracks,[])
-  await toggle.click()
+  await p.locator('.get-music').click()
+  assert.equal(await p.evaluate(()=>town.settings.music),0)
+  assert.deepEqual(downloads,[])
+  await p.getByRole('button',{name:'下载并播放'}).click()
   await playing('spring','day')
   await p.locator('.music-setting').getByText('《麦香小巷》').waitFor()
   await volume(35)
   await p.getByRole('button',{name:'提高音量'}).click()
   await volume(40)
-  assert.equal(tracks.length,1)
+  assert.equal(await readCount(),1)
   await toggle.click()
   await volume(0)
   await p.waitForFunction(()=>town.musicStatus==='off'&&loops[0].context.state==='closed')
@@ -70,20 +83,20 @@ const {chromium}=require('playwright-core'), assert=require('node:assert/strict'
   await p.keyboard.press('Escape')
   await p.keyboard.press('y')
   await p.locator('.season-dial').waitFor()
-  const before=tracks.length
+  const before=await readCount()
   await p.evaluate(()=>town.previewSeason('summer'))
   await p.waitForFunction(()=>town.seasonPreview==='summer')
   await playing('spring','day')
-  assert.equal(tracks.length,before)
+  assert.equal(await readCount(),before)
   await p.keyboard.press('Escape')
   await p.evaluate(()=>town.setSeason('winter'))
   await playing('winter','day')
-  const dayRequests=tracks.length,dayLoops=await p.evaluate(()=>loops.length)
+  const dayRequests=await readCount(),dayLoops=await p.evaluate(()=>loops.length)
   await p.evaluate(()=>town.setHour(7))
   await playing('winter','morning')
   await p.evaluate(()=>town.setHour(12))
   await playing('winter','day')
-  assert.equal(tracks.length,dayRequests)
+  assert.equal(await readCount(),dayRequests)
   assert.equal(await p.evaluate(()=>loops.length),dayLoops)
   await p.evaluate(()=>town.setHour(22))
   await playing('winter','night')
@@ -128,7 +141,7 @@ const {chromium}=require('playwright-core'), assert=require('node:assert/strict'
   await p.evaluate(s=>desktopClick(s),button)
   await playing('autumn','day')
   assert.equal(await p.evaluate(()=>town.settings.music),40)
-  assert.ok(tracks.every(url=>!url.endsWith('-morning.ogg')))
+  assert.deepEqual(downloads,Object.keys(catalog.tracks))
   // Listen only through an OfflineAudioContext in this muted browser.
   // The two areas must fade in an unpitched layer without replacing music.
   const loopCount=await p.evaluate(()=>loops.length)

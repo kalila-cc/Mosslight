@@ -183,7 +183,7 @@ export function Dock({m,music,children}){
    <Tool name="clock" label="调时间" title="小镇时间" click={()=>m.panelTo('time')}/>
    <Tool label="换季节" title="切换季节" click={()=>m.panelTo('season')}>{children}</Tool>
    <Panorama m={m}/>
-   <Tool name="music" label="音乐" title="背景音乐" role="switch" aria-checked={m.settings.music>0} click={music}/>
+   <Tool name="music" label="音乐" title="背景音乐" role={m.musicReady?'switch':undefined} aria-checked={m.musicReady?m.musicVolume>0:undefined} click={music}/>
    <Snapshot m={m}/>
    <Tool name="window" label="回窗口" title="回到窗口" click={m.switchMode}/>
   </>}

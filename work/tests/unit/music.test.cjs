@@ -50,22 +50,21 @@ function setup(state = 'running') {
       }}
     }
   }
-  const fetch = async (url, {signal, cache}) => {
-    requests.push({url, signal, cache})
-    return {ok:true, arrayBuffer: async () => new ArrayBuffer(4)}
+  const read = async (key, signal) => {
+    requests.push({key,signal})
+    return new ArrayBuffer(4)
   }
-  const api = vm.runInNewContext(code + '\nmusic', {AudioContext, fetch, AbortController, setTimeout, clearTimeout})
-  const player = api.createMusic(s => events.push(s))
+  const api = vm.runInNewContext(code + '\nmusic', {AudioContext, AbortController, setTimeout, clearTimeout})
+  const player = api.createMusic(s => events.push(s), read)
   return {player, requests, sources, events, contexts, decoding}
 }
 
-test('morning and daytime share the same pending download and playing loop in every season', async () => {
+test('morning and daytime share the same pending read and playing loop in every season', async () => {
   const {player, requests, sources, decoding, events} = setup()
   for (const [i, season] of ['spring','summer','autumn','winter'].entries()) {
     player.sync(season,'morning',35)
     await tick()
-    assert.equal(requests[i].url,'./music/'+season+'-day.ogg')
-    assert.equal(requests[i].cache,'no-store')
+    assert.equal(requests[i].key,season+'-day')
     player.sync(season,'day',35)
     assert.equal(requests[i].signal.aborted,false)
     decoding[i].resolve({})
@@ -104,7 +103,7 @@ test('single decode in flight, latest track wins, volume updates never restart a
   decoding[0].resolve({})
   await tick()
   assert.equal(sources.length,0)
-  assert.equal(requests[1].url,'./music/summer-day.ogg')
+  assert.equal(requests[1].key,'summer-day')
   const buffer = {}
   decoding[1].resolve(buffer)
   await tick()
@@ -144,7 +143,7 @@ test('gesture resumes a blocked context, decode errors wait for retry, mute canc
   player.retry()
   await tick()
   assert.equal(requests.length,2)
-  assert.equal(requests[1].url,'./music/winter-night.ogg')
+  assert.equal(requests[1].key,'winter-night')
   player.sync('winter','night',0)
   player.sync('winter','night',50)
   await tick()
@@ -156,7 +155,7 @@ test('gesture resumes a blocked context, decode errors wait for retry, mute canc
   player.destroy()
 })
 
-test('obsolete downloads skip decoding and destroy prevents late playback', async () => {
+test('obsolete reads skip decoding and destroy prevents late playback', async () => {
   const {player, requests, events, decoding, sources} = setup()
   player.sync('spring','morning',50)
   player.sync('spring','evening',50)

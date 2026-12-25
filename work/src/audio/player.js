@@ -27,7 +27,7 @@ export function musicTrack(period) {
   return period === 'morning' ? 'day' : period
 }
 
-export function createMusic(onStatus) {
+export function createMusic(onStatus, readTrack) {
   let context, ambience, active, fading, request, closeTimer, status
   let wanted = '', level = 0, destroyed = false, failed = false
 
@@ -111,10 +111,7 @@ export function createMusic(onStatus) {
     request = new AbortController()
     const {signal} = request
     try {
-      // Track names stay stable across releases. Read the installed mix even with a warm WebView profile.
-      const response = await fetch('./music/' + key + '.ogg', {signal, cache: 'no-store'})
-      if (!response.ok) throw new Error('Music unavailable')
-      const bytes = await response.arrayBuffer()
+      const bytes = await readTrack(key, signal)
       if (signal.aborted) return
       const buffer = await context.decodeAudioData(bytes)
       if (!signal.aborted) play(key, buffer)

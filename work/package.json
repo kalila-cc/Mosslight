@@ -1,6 +1,6 @@
 {
   "name": "mosslight",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "苔灯日和 · Windows 桌面游戏",
   "scripts": {
     "build": "node scripts/build.cjs",

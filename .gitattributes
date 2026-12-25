@@ -1,6 +1,4 @@
 * text=auto eol=lf
-# Preserve the shipped files byte-for-byte, including third-party notices.
-outputs/** -text -whitespace linguist-generated=true
 *.ogg binary
 *.ico binary
 *.exe binary

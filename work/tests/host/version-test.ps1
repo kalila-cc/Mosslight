@@ -23,4 +23,7 @@ $page = Get-Content -LiteralPath "$build/app/index.html" -Encoding UTF8 -Raw
 foreach ($asset in 'life.js','weather.js','town.js','town.css') {
     if (!$page.Contains('"' + $asset + '?v=' + $version + '"')) { throw "Wrong asset version for $asset" }
 }
+if ((Get-ChildItem -LiteralPath "$build/app" -Filter '*.ogg' -File -Recurse)) {
+    throw 'The Windows package must not contain recordings.'
+}
 Write-Output "Host, manifest, guide and web assets match $version."

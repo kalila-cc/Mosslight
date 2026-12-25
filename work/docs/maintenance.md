@@ -43,6 +43,7 @@
 | 昼夜切换后旧效果残留 | 夏夜有萤火虫时预览白天，在事件结束前取消，原来的萤火虫应继续飞。再确认切到白天，萤火虫立即消失，手记不重复，下次来访时间不变。 | [事件](../tests/unit/surprises.test.cjs) · [调时](../tests/e2e/clock-test.cjs) |
 | 地图连点误跳或镜头反复缩放 | 分别双击地名和陆地，只切换观察地点。双击海面或在河两侧各点一次，都不跳图。窄窗展开船票后地名不移位。同屏换人，检查全程倍率。 | [地图](../tests/e2e/world-map-clicks.cjs) · [跟随](../tests/e2e/follow-camera.cjs) |
 | 望远镜提前打开或拖动回正 | 只有跟随中的居民站稳并凑近才自动开镜。中途换人或读档不应误开，退出后可再点，圆外要纯黑。放大后拖进任务栏，移回松手再反向拖。中断时机位和倍率不变，松手不误点。 | [桌面消息](../tests/host/input-test.ps1) · [地图拖动](../tests/e2e/pan-test.cjs) · [望远镜](../tests/e2e/telescope-test.cjs) |
+| 音乐未经同意就下载或中断后要重下 | 用开着音乐的旧存档启动，打开面板再取消，确认没有音乐请求。下载一首后暂停并重启，继续时跳过已下好的曲目。断网后切换时段，再移除配乐，核对游戏进度。 | [下载与恢复](../tests/e2e/music-download.cjs) · [播放与切歌](../tests/e2e/music-test.cjs) |
 
 ## 三地与旅行
 
@@ -91,14 +92,22 @@
 1. 先跑对应测试。画面和浏览器用例在 `scripts/test.cjs` 注册，Windows 宿主测试在 `tests/host/run.ps1` 注册。测试图片和日志在 `artifacts/tests/`。
 2. 升版时用 `npm version minor --no-git-tag-version` 或 `npm version patch --no-git-tag-version` 同步 `package.json` 和锁文件。应用版本与存档格式分开管理。
 3. 发布前执行 `npm run verify` 和 `npm run test:production`。宿主的[版本测试](../tests/host/version-test.ps1)会核对文件版本、内嵌的 Windows 应用清单、游玩指南和网页资源版本。默认跳过联网探测，修改天气接口后另跑 `npm run test:online`。
-4. 执行 `npm run package`。Windows 包只包含运行所需文件。源码包可解压后执行 `npm ci` 和 `npm run build:windows`。增添运行时文件时，同步更新 `scripts/package.ps1` 的文件清单。
-5. 更新本机常用版本前先保存退出。把 `dist/Mosslight/` 的运行文件和两份 ZIP 更新到项目旁的 `outputs/`。重启后检查原模式、跟随对象和下一次自动存档。
-6. 提交前用 `git status --short --untracked-files=all` 核对新文件。`git diff` 不显示未跟踪的新模块、素材和测试。仓库保留 `outputs/Mosslight/` 可运行目录，两份 ZIP、缓存和本机预览留在本地。
+4. 用 `git status --short --untracked-files=all` 确认新模块、素材和测试都已加入。源码和素材由 Git 管理，`dist/`、`artifacts/`、仓库根目录的 `outputs/` 和 ZIP 保持本地。日常运行只需 `npm run build:windows`，本地试打包用 `npm run package`。添加运行文件时同步更新 `scripts/package.ps1` 的清单。
+5. 如需更新本机使用的 `outputs/Mosslight/`，先保存退出，再替换为 `dist/Mosslight/` 内的运行文件。重启后检查原模式、跟随对象和下一次自动存档。
+
+### GitHub 发布
+
+- 把面向玩家的更新说明放在 `work/docs/releases/vX.Y.Z.md`，与代码一起提交并推送到 `master`，可参考 [2.1.1 的说明](releases/v2.1.1.md)。缺少对应文件时由 GitHub 生成说明。
+- 在 Actions 的 **Windows release** 页面手动运行可以只验证构建。确认待发布提交后，执行 `git tag vX.Y.Z` 和 `git push origin refs/tags/vX.Y.Z`，把示例中的 `X.Y.Z` 换成 `package.json` 的实际版本。普通分支推送和手动运行都不会发布。
+- [工作流](../../.github/workflows/release.yml) 先在 Windows 上核对版本，检查程序、清单、存档和桌面输入。逐文件比对解压内容后，直接用解压的页面测试音乐下载与画面，运行离线单测。依赖桌面和 WebView2 的原生截图测试留在本地的 `npm run verify` 中。
+- 只有测试通过的标签会进入发布步骤。它会再次检查 ZIP 的 SHA-256 和标签指向的提交，上传 `Mosslight-Windows-x64.zip`。GitHub 自动提供源码压缩包。发布后从 [下载入口](https://github.com/kalila-cc/Mosslight/releases/latest/download/Mosslight-Windows-x64.zip) 核对校验值，再解压启动。
 
 ## 音乐与试听
 
-- `src/audio/player.js` 从当前小镇的季节与显示时间选择编曲，用日出日落计算时段。清晨和白天共用 day，切换这两个时段时保留同一个播放实例。极地或天文数据无效时按当地 5、10、17、20 点切换。设置保存 `music` 和 `musicLast`，0 表示关闭。静音时不请求音轨。桌面工具栏和窗口设置共用同一播放器。
-- `src/audio/music/` 中的 12 个立体声 Opus 文件是游戏资源。普通构建会复制这些文件，不需要 Python 或 FFmpeg。调试音频请使用宿主或在本地通过 HTTP 提供开发页面。运行 `node tests/e2e/music-test.cjs` 前先构建开发版。
+- `src/audio/player.js` 从当前小镇的季节与显示时间选择编曲，用日出日落计算时段。清晨和白天共用 day，切换这两个时段时保留同一个播放实例。极地或天文数据无效时按当地 5、10、17、20 点切换。设置保存 `music` 和 `musicLast`，0 表示关闭。旧存档里的音量只影响播放，不能触发下载。桌面工具栏和窗口设置共用同一播放器。
+- `src/audio/music/` 保留 12 首原始音轨，供构建、回归和试听使用。Windows 包不复制音轨。`scripts/music-catalog.cjs` 根据原曲生成大小和 SHA-256 清单。更新配乐时，先保证指定的远程提交包含同一批音轨，再改清单里的提交号。确认实际下载与校验都成功后再发布。
+- `src/ui/music.jsx` 提供下载、暂停、继续和移除操作。`src/audio/library.js` 只在玩家确认后整套下载，先请求项目的 GitHub Raw 地址，失败后尝试同一提交的 GitHub API。每首校验通过后单独写入 WebView2 的 IndexedDB（`mosslight-music`）。播放时只读本机，损坏后由玩家点击修复，不把歌曲或下载授权写入存档。
+- 先执行 `npm run build:dev`，再分别跑 `node tests/e2e/music-download.cjs` 和 `node tests/e2e/music-test.cjs`，两个测试都用本地原曲模拟网络响应。
 - 运行 `npm run media:music` 生成 `artifacts/media/music.html`，直接双击即可试听。这个页面相对引用工程音轨，保留目录结构。
 - 三份基础乐谱在 `scripts/music/day.py`（春日）、`evening.py`（秋暮）和 `night.py`（夏夜）。前两首第 0 小节是弱起，夜曲从第 1 小节开始。`score.py` 负责另外九版的节奏、配器和声部变化，`room.py` 和 `instruments.py` 负责采样演奏和混响。曲目与单音库的署名在 `src/audio/CREDITS.txt`，构建时一并写入游戏的 `app/ThirdParty.txt`。
 - 只有重新编曲才需要 Python 3.11、NumPy、SciPy 和带 libopus、libmp3lame 的 FFmpeg。可将环境变量 `FFMPEG` 指向可执行文件。首次运行 `python -B scripts/music/render.py --fetch`，根据 `samples.txt` 从固定版本的公开乐器库下载缺少的单音，校验 SHA-256 后缓存到 `.cache/bridge-instruments/`，再渲染 12 首。已有缓存时，离线运行 `python -B scripts/music/render.py`。可传 `winter-night` 等曲目名单独渲染，`--jobs 2` 控制并发数。
