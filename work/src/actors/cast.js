@@ -1,3 +1,4 @@
+import {shoreAnimal} from './marine.js'
 import {trot,pupForelegs} from './paws.js'
 import {animalHead} from './animalHead.js'
 import {animalScale as scale,neckPose} from './animalRig.js'
@@ -9,11 +10,13 @@ import {neckBand,coat,tail,base,ink,duckCrown} from './coats.js'
 import {sleeping} from './dream.js'
 import {restChair} from './restChair.js'
 import {person} from './person.js'
-export const speciesName={cat:'橘白猫',dog:'垂耳犬',bun:'白兔',fox:'赤狐',bear:'棕熊',squirrel:'松鼠',duck:'小鸭',raccoon:'浣熊',tux:'奶牛猫',mouse:'田鼠',pup:'柴犬',snow:'长毛猫',human:'居民'}
-const heights={cat:90,dog:86,bun:104,fox:94,mouse:89,squirrel:87,bear:83,tux:90,duck:87,snow:91,pup:91,raccoon:84,human:134}
+export const speciesName={cat:'橘白猫',dog:'垂耳犬',bun:'白兔',fox:'赤狐',bear:'棕熊',squirrel:'松鼠',duck:'小鸭',raccoon:'浣熊',tux:'奶牛猫',mouse:'田鼠',pup:'柴犬',snow:'长毛猫',
+ otter:'海獭',seal:'小海豹',tabby:'橘猫',hermit:'寄居蟹',panda:'小熊猫',ferret:'雪貂',fawn:'梅花鹿',cub:'棕熊幼崽',collie:'长毛牧羊犬',human:'居民'}
+const heights={cat:90,dog:86,bun:104,fox:94,mouse:89,squirrel:87,bear:83,tux:90,duck:87,snow:91,pup:91,raccoon:84,
+ otter:82,seal:70,tabby:91,hermit:69,panda:92,ferret:84,fawn:95,cub:82,collie:93,human:134}
 export const scaleFor=a=>a.id==='lang'?langScale:scale[a.species]||1
 export const heightOf=a=>a.id==='lang'?120*langScale:a.id==='baker'?143:(a.state==='sleep'&&a.species!=='human'?51:(heights[a.species]||90))*scaleFor(a)
-const isCat=s=>['cat','snow','tux'].includes(s)
+const isCat=s=>['cat','snow','tux','tabby'].includes(s)
 function duckFace(c,mood,t,blink,look,portrait){
  const {at,oval}=pen(c),{trace,paint}=nib(c,ink)
  const smile=mood==='joy'||mood==='chat'
@@ -30,7 +33,7 @@ function duckFace(c,mood,t,blink,look,portrait){
 }
 function smooth(q){q=clamp(q);return q*q*(3-2*q)}
 function paws(c,a,mode,t,hold=1,play=1){
- const {at,oval,line,path}=pen(c),{trace,paint}=nib(c,ink),s=a.species,body=s==='raccoon'?'#76695e':base[s],dog=s==='dog'||s==='pup'
+ const {at,oval,line,path}=pen(c),{trace,paint}=nib(c,ink),s=a.species,body=s==='raccoon'?'#76695e':s==='panda'?'#6b4941':s==='collie'?base.snow:base[s],dog=s==='dog'||s==='pup'||s==='collie'
  if(s==='duck'&&mode!=='eat'&&mode!=='tea'){
   for(let d of [-1,1])at(d*24,-33,()=>paint('M-4 1 C-16 7 -6 22 4 15 Q10 11 4 3',body,1.95),d,d*(mode==='play'?.03-1.23*play:.03),1)
   return
@@ -41,7 +44,13 @@ function paws(c,a,mode,t,hold=1,play=1){
   at(1,-10-(22-lift)*hold,()=>{
    c.save()
    c.scale(hold,hold)
-   if(mode==='tea'){
+   if(a.activity==='chew'&&s==='panda'){
+    trace('M-14 4 Q4 2 24 -8',3.2,'#52643b')
+    path('M-2 0 Q5 -10 29 -12 Q23 -4 -2 0 M6 -3 Q17 -6 33 2 Q21 5 6 -3 M-10 2 Q-19 -3 -30 -1 Q-21 6 -10 2','#91b065','#56633a',1.3)
+   }else if(s==='otter'){
+    paint('M-10 0 Q-9 -6 -4 -4 Q-1 -9 4 -5 Q11 -6 11 0 L4 7 L-4 7Z','#e98f72',1.84)
+    trace('M-5 -2 L-1 5 M2 -3 L2 4 M7 -2 L4 4',1.22,'#ffdbab')
+   }else if(mode==='tea'){
     paint('M11 -4 Q22 -8 20 .5 Q18 6 11 5','#fdf9ee',1.9)
     paint('M-14 -7 C-13 0 -15 13 -1 13 Q13 14 13 -7Z','#fcf5df',1.96)
     oval(-.5,-7,13.6,4.5,'#fdf5e2',ink,1.8);oval(-.5,-5.8,10.8,2.25,'#997357')
@@ -67,13 +76,13 @@ function paws(c,a,mode,t,hold=1,play=1){
   return
  }
  if(s==='bun'){trace('M-6 -10 Q-8 -2 -3 -2 M7 -10 Q8 -4 5 -2',1.65);return}
- if(s==='cat'||s==='snow'){
+ if(isCat(s)&&s!=='tux'){
   trace('M-13 -16 Q-12 -6 -8 -2 Q-4 .7 -1 -3 L-2 -13 M1 -11 Q1 -3 3 -2 Q9 3 13 -14',1.99)
   trace('M-30 -22 l2 -3 M-32 -20 l2 -2 M26 -25 l1.5 2 M29 -26 l1.3 1.2',1.37)
   return
  }
  if(dog){
-  if(s==='dog'){
+  if(s==='dog'||s==='collie'){
    paint('M-6 -21 Q-9 -11 -7 -5 Q-5 1 1 -1 Q5 -1 5 -7 L5 -19',body,1.98)
    paint('M5 -17 Q3 -6 7 -2 Q11 1 14 -2 Q17 -5 17 -18',body,1.96)
    trace('M-11 -23 l1 1 M-8 -25 l.8 2.4 M19 -45 l2 -.3 M-27 -37 l-2 1.7',1.44)
@@ -100,7 +109,7 @@ export function animal(c,a,t,options={}){
  const stride=portrait?null:options.stride,human=s==='human',duck=s==='duck'
  const stand=stride?.standing
  const walk=!portrait&&(human||stand==null?a.moving||stride?.weight>.01:stand>.015)
- const curl=!portrait&&!human?smooth(stride?.curl??(a.state==='sleep'?1:0)):0
+ const curl=!portrait&&!human?Math.max(smooth((options.perch-.47)/.51)||0,smooth(stride?.curl??(a.state==='sleep'?1:0))):0
  const sleep=human?a.state==='sleep':curl>.76
  const dir=(!human&&!walk?stride?.restFacing:null)??stride?.facing??a.dir??1
  const g=walk&&(human||duck)?stridePose(s,k,dir,id,t,stride):null
@@ -109,17 +118,19 @@ export function animal(c,a,t,options={}){
  const bounce=smooth(stride?.play??(a.state==='play'?1:0)),play=bounce>.01
  const volley=options.receive, push=volley??0
  const dy=g?g.bob+breath*.21:breath*.84-(volley==null?Math.max(0,Math.sin(t*5.6))*5*bounce:0)
+ if(s==='hermit'||s==='seal')return shoreAnimal(c,a,t,k,{...options,stride,portrait,sleep:curl,blink,play:bounce,breath})
  if(human&&sleep&&!portrait)return restChair(c,a,options,breath)
- if(!portrait){oval(.8,0,(31+8*curl)*k,7.8*k,'#60492c26');oval(0,1,21*k,4.4*k,'#64451d17')}
+ if(!portrait&&!options.bath&&!options.noShadow){oval(.8,0,(31+8*curl)*k,7.8*k,'#60492c26');oval(0,1,21*k,4.4*k,'#64451d17')}
  if(human){
   if(a.id==='lang'){
-   const palm=options.onGiftHand
-   const child={...options,onGiftHand:palm?p=>palm({x:p.x*k,y:p.y*k}):null}
+   const palm=options.onGiftHand,cord=options.cord
+   const child={...options,cord:cord?{...cord,x:cord.x/k,y:cord.y/k}:null,onGiftHand:palm?p=>palm({x:p.x*k,y:p.y*k}):null}
    at(0,0,()=>person(c,a,t,a.ball?breath*.3:dy,sleep||blink,child,g),k)
   }else person(c,a,t,dy,sleep||blink,options,g)
   return
  }
  if(curl>.01){
+  if(options.perch>.02)at(0,-1,()=>oval(0,0,30,5,'#46362927'),options.perch)
   at(0,0,()=>sleeping(c,a,t,breath,curl,options.season,dir),k*dir,0,k)
   return
  }
@@ -137,8 +148,9 @@ export function animal(c,a,t,options={}){
  const age=stride?.age??0,free=!portrait&&mode==='idle'
  const sniff=free&&a.action==='闻闻花香'?smooth((age-.4)/.43)*(.7+.3*Math.cos(age*4.8)):0
  const stretch=free&&a.action?.includes('懒腰')?Math.sin(Math.PI*clamp((age-.19)/1.12))**2:0
- const drinking=free&&a.action?.includes('水纹')?smooth((age-.42)/.68)*(.81+.19*Math.cos(v*2.2)):0
- const dip=sniff+drinking+push*.88
+ const drinking=free&&(a.action?.includes('水纹')||a.activity==='drink'||a.activity==='spring')?smooth((age-.42)/.68)*(.81+.19*Math.cos(v*2.2)):0
+ const watch=free&&a.activity==='watch-fish'?smooth(age/.64)*(.44+.19*Math.sin(v*1.75)):0
+ const dip=sniff+drinking+watch+push*.88
  const wipe=mode==='wipe'&&!pose?smooth(Math.min(v%28-25.4,28-v%28)/.35):1
  const hold=smooth(mode==='eat'?eating:mode==='tea'?tea:1)
  const bite=mode==='eat'?hold*(.54+.46*Math.sin(t*8-.52)):mode==='tea'?hold*(.54+.46*Math.sin(t*2.6-.52)):0
@@ -173,7 +185,7 @@ export function animal(c,a,t,options={}){
      at(0,pitch,()=>duckFace(c,mood,t,blink,1.3+glimpse*4,portrait))
     })
     else at(0,-14,()=>animalHead(c,s,yaw*dir,mood,blink,t,{
-     portrait,pitch,join:Math.abs(Math.sin(yaw))*.72,
+     portrait,pitch,join:Math.max(s==='otter'||s==='ferret'||s==='fawn'?.35:0,Math.abs(Math.sin(yaw))*.72),
      swing:.14*Math.sin(v*2.53),twitch:portrait?0:Math.sin(v*12)*.12*smooth((Math.cos(v*1.86)-.92)/.08)
     }),dir,0,1)
    },1,tilt,1)

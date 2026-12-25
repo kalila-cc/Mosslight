@@ -1,4 +1,7 @@
-import {frontRope} from './jetty.js'
+import {printed} from './ornaments.js'
+import {propSize,plantVariants,drawProp} from '../regions/art/props.js'
+import {seat} from '../regions/art/furniture.js'
+import {dockRope} from './jetty.js'
 import {shells,seaRock,baySign} from './shoreline.js'
 import {parasol,sandcastle} from './strandProps.js'
 import {tent,firewood} from './camp.js'
@@ -32,8 +35,9 @@ export function flower(c,x,y,v,k=1){
   oval(0,-24,3.35,3.35,v===0?'#c58c50':'#ecb667','#ab7952',.98)
  },k,(x%7)*.042)
 }
-function paint(c,type,v,seed,season,span){
- if(type==='dockRope')return frontRope(c,season)
+function paint(c,type,v,seed,season,span,occupied,hang){
+ if(propSize[type])return drawProp(c,type,v,seed,season,hang)
+ if(type==='dockRope')return dockRope(c,v,season==='winter')
  if(type==='shell')return shells(c,v)
  if(type==='seaRock')return seaRock(c,v,season)
  if(type==='baySign')return baySign(c,season)
@@ -46,52 +50,88 @@ function paint(c,type,v,seed,season,span){
   return drawTrellis(c,season)
  }
  if(type==='crop')return drawBed(c,v,seed,season)
- if(type==='mill'||type==='stall'||type==='watering')return farmProp(c,type,v,seed,season)
+ if(type==='mill'||type==='stall'||type==='watering')return farmProp(c,type,v,seed,season,hang)
  if(type==='tree')return tree(c,v,seed,season)
  if(type==='bush')return border(c,v,seed,season)
  if(type==='flowers')return flowerBed(c,v,seed,season)
  if(type==='mushroom')return fungi(c,v,seed,season)
  if(type==='shop')return bakery(c,v,season)
  if(type==='pond')return pond(c,season)
- if(type==='flags')return flags(c,seed,season)
+ if(type==='flags')return flags(c,seed,season,hang,v)
  if(type==='fence'||type==='sideRail')return fence(c,type,v,seed,season,span)
  if(type==='cart')return cart(c,v,season)
- oval(0,-2,({lamp:26,bench:80,ball:20,tent:128,sign:29,mail:28,bowl:30,fire:38,basket:35}[type]||40),type==='tent'?18:8,shade)
- if(type==='lamp')return lamp(c,seed,season)
- if(type==='bench')return bench(c,v,season,seed)
+ if(type==='bench')return bench(c,v,season,seed,occupied)
+ oval(0,-2,({lamp:26,ball:20,tent:128,sign:29,mail:28,bowl:30,fire:38,basket:35}[type]||40),type==='tent'?18:8,shade)
+ if(type==='lamp')return lamp(c,seed,season,hang)
  if(type==='mail')return mailbox(c,seed)
  if(type==='sign')return sign(c,v)
  if(type==='basket')return basket(c,v,seed)
  if(type==='ball')return at(0,-17,()=>at(0,17,()=>ball(c)),1,(seed%29-14)*.11)
  if(type==='stump')return stump(c,v,season)
- if(type==='bowl')return bowl(c,v,seed,season)
- if(type==='tent')return tent(c,season)
- if(type==='fire')return firewood(c)
+ if(type==='bowl')return bowl(c,v,seed,season,hang)
+ if(type==='tent')return tent(c,season,hang)
+ if(type==='fire')return firewood(c,v)
 }
 const stills=new Map(),cropStages=new Map()
-const size={dockRope:[520,54,54],shell:[105,46,18],seaRock:[176,98,22],baySign:[130,124,14],parasol:[252,210,38],sandcastle:[188,140,26],
- cottage:[260,231,20],trellis:[264,180,15],mill:[348,330,21],stall:[231,171,18],watering:[120,80,15],crop:[286,202,11],sideRail:[158,158,15],tree:[235,285,37],bush:[146,90,16],shop:[400,323,34],flowers:[196,94,19],flags:[430,184,12],fence:[278,104,17],ball:[50,44,12],mail:[112,126,18],lamp:[100,182,18],bench:[194,104,26],sign:[110,112,12],basket:[110,95,18],stump:[96,50,13],cart:[190,107,15],tent:[310,197,28],pond:[600,322,39],mushroom:[84,50,12],bowl:[94,56,16],fire:[112,62,23]}
-export function sprite(o,season='spring'){
- const {type,v}=o
+const size={...propSize,dockRope:[520,66,30],shell:[105,46,18],seaRock:[176,98,22],baySign:[130,124,14],parasol:[252,252,38],sandcastle:[188,140,26],
+ cottage:[260,231,20],trellis:[264,180,15],mill:[348,330,21],stall:[231,171,18],watering:[120,80,15],crop:[286,202,11],sideRail:[158,158,15],tree:[235,285,37],bush:[146,90,16],shop:[400,323,34],flowers:[196,94,19],flags:[430,184,12],fence:[278,104,17],ball:[50,44,12],mail:[112,126,18],lamp:[100,182,18],bench:[194,104,26],sign:[110,112,12],basket:[110,95,18],stump:[96,50,13],cart:[190,107,15],tent:[310,197,28],pond:[600,322,39],mushroom:[84,50,12],bowl:[94,56,16],fire:[112,77,19]}
+export function sprite(o,season='spring',live=false){
+ const {type}=o,v=type==='swing'?0:o.v
  // Reusable drawings have a stable seed, independent of which street was
  // viewed first. Distribute adjacent trees over more than the low two bits.
- const variants=type==='tree'?[8,24,16,7][v]:type==='bush'?9:type==='flowers'?8:type==='mushroom'?12:1
+ const variants=plantVariants[type]|| (type==='tree'?[8,24,16,7][v]:type==='bush'?9:type==='flowers'?8:type==='mushroom'?12:1)
  const mixed=Math.imul(o.seed,0x9e3779b1)
  const unique=['fence','crop','sideRail','bench','flags','basket','mail','bowl','ball'].includes(type)
  const variant=unique?o.seed:type==='lamp'?mixed>>>29:(mixed>>>6)%variants
  // Retain recent wet and dry drawings without accumulating a separate
  // high-resolution bitmap and depth mask for every day of a long session.
  const sprites=type==='crop'?cropStages:stills
- const key=type+':'+v+':'+variant
+ const key=type+':'+v+':'+variant+(type==='bench'&&o.occupied?':occupied':'')
  const seed=type==='lamp'?variant:variants>1?457+997*variant:o.seed
  // Replace the drawing in its existing slot. Old masks can be collected
  // even after many full cycles through the season dial.
  if(sprites.get(key)?.season!==season){
   if(sprites===cropStages&&sprites.size>=18)sprites.delete(sprites.keys().next().value)
-  const [w,h,b]=size[type],res=1.65,im=canvas(Math.ceil(w*res),Math.ceil((h+b)*res)),c=im.getContext('2d')
-  c.scale(res,res);c.translate(w/2,h);paint(c,type,v,seed,season,o.span)
-  festoon(c,type,v,season)
-  sprites.set(key,{im,w,h,b,season})
+  // Silhouette tests read the pixels as soon as an object is visible.
+  // Keep stills CPU-backed so this never forces a GPU pipeline flush.
+  const [w,height,b]=size[type],h=type==='flags'&&v==='high'?284:height
+  const res=1.65,im=canvas(Math.ceil(w*res),Math.ceil((h+b)*res)),c=im.getContext('2d',{willReadFrequently:true})
+  let parts
+  function hang(x,y,box,draw,back=false){
+   if(!parts)parts=[]
+   parts.push({x,y,box,draw,back})
+  }
+  c.scale(res,res);c.translate(w/2,h)
+  paint(c,type,v,seed,season,o.span,o.occupied,hang)
+  festoon(c,type,v,season,hang)
+  sprites.set(key,{im,w,h,b,season,parts})
  }
- return sprites.get(key)
+ const still=sprites.get(key)
+ if(!live&&still.parts)return printed(still)
+ return type==='swing'?{...still,behind:hangingSeat(o,season)}:still
+}
+
+// Three small reusable images move behind the crossbar. Keep the same
+// transforms for the visible pixels, click targets and foreground masks.
+function hangingSeat(o,season){
+ const {k,x,y}=o,{top,half,x:dx,y:dy}=seat(o.v)
+ const board=sprite({type:'swingBoard',v:o.occupied?1:0,seed:0},season)
+ const cord=sprite({type:'swingCord',v:0,seed:0},season)
+ const cords=[]
+ function segment(ax,ay,bx,by){
+  const angle=-Math.atan2(bx-ax,by-ay),length=Math.hypot(bx-ax,by-ay)
+  const cx=x+k*(ax+bx)/2,cy=y+k*(ay+by)/2,r=k*Math.max(length,144)/2
+  cords.push({im:cord.im,object:o,base:y,angle,x:cx,y:cy,l:cx-r,r:cx+r,t:cy-r,b:cy+r,stretch:k*length/(2*r)})
+ }
+ for(const d of [-1,1]){
+  const start=half*d,end=start+dx
+  const {u,pull}=o.grip||{}
+  if(pull>.01&&u>0&&u<1){
+   const mx=start+dx*u-pull*d,my=top+(dy-top)*u
+   segment(start,top,mx,my)
+   segment(mx,my,end,dy)
+  }else segment(start,top,end,dy)
+ }
+ const cx=x+dx*k,cy=y+dy*k,w=board.w*k/2
+ return [...cords,{im:board.im,object:o,base:y,l:cx-w,r:cx+w,t:cy-board.h*k,b:cy+board.b*k}]
 }

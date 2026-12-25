@@ -11,36 +11,50 @@ const stories = {
 }
 function ease(v){v=clamp(v);return v*v*(3-2*v)}
 
+// Use the same local daylight for the scattered insects and the seven
+// around a resident. They fade as dawn breaks, even during a clock sweep.
+export function fireflyGlow(sky){
+ return ease((.4-sky.daylight)/.2)
+}
+function kindFor(sky){
+ if(sky.season==='winter'||sky.kind==='snow'||sky.kind==='rain'||sky.kind==='storm')return 'bell'
+ return fireflyGlow(sky)>0?'lights':'petals'
+}
+
 export function createSurprises(model,saved){
  const now=Date.now()
  let next=Number.isFinite(saved?.next)?Math.min(now+900000,saved.next):now+45000
  let event=saved?.event
- if(!event || !Object.hasOwn(stories,event.kind) || !Number.isFinite(event.start) ||
-    event.start>now || now-event.start>=30000) event=null
+ function visible(ms,sky){
+  return event && Number.isFinite(event.start) && ms>=event.start && ms-event.start<30000 &&
+    event.kind===kindFor(sky)
+ }
+ if(!visible(now,model.sky))event=null
  function serialize(){return {next,event:event && {...event}}}
  function tick(ms){
-  if(event && (ms<event.start || ms-event.start>=30000)) event=null
+  if(event&&!visible(ms,model.sky))event=null
   if(next>ms+900000) next=ms+45000
   if(event || ms<next)return
   const hero=model.hero(), sky=model.sky
-  if(hero.home&&hero.state==='sleep')return
-  const kind=sky.season==='winter'||['snow','rain','storm'].includes(sky.kind)?'bell':sky.daylight<.4?'lights':'petals'
+  if(hero.journey||hero.home&&hero.state==='sleep')return
+  const kind=kindFor(sky)
   event={start:ms,id:hero.id,kind}
   next=ms+420000+Math.floor(Math.random()*480000)
   const journal=model.life.journal
-  journal.unshift({time:ms,text:hero.name+stories[kind][Math.floor(Math.random()*2)],ids:[hero.id]})
+  journal.unshift({time:ms,region:model.region?.id,text:hero.name+stories[kind][Math.floor(Math.random()*2)],ids:[hero.id]})
   if(journal.length>80)journal.length=80
  }
- function draw(c,ms,depth){
-  if(!event)return
+ function draw(c,ms,depth,sky=model.sky){
+  // A preview can hide an event, but cancelling it must restore the same one.
+  if(!visible(ms,sky))return
   const t=(ms-event.start)/1000
-  if(t<0 || t>=30)return
   const hero=model.hero()
   const a=hero.id===event.id?hero:model.life.actors.find(o=>o.id===event.id)
-  if(!a||a.home&&a.state==='sleep')return
+  if(!a||a.journey||a.home&&a.state==='sleep')return
   depth.paint(c,a.y,a.x,a.y-heightOf(a)-56,245,156,c=>{
    c.save()
    c.globalAlpha*=ease(t/2)*ease((30-t)/3)
+   if(event.kind==='lights')c.globalAlpha*=fireflyGlow(sky)
    const p=pen(c), h=heightOf(a)
    c.translate(a.x,a.y-h)
    const drift=1-ease(t/5)+ease((t-24)/6)

@@ -31,6 +31,32 @@ const {chromium}=require('playwright-core'),url=require('node:url'),path=require
    assert(data[4]>2)
    assert(data[2]*data[3]<3810000)
   }
+  // Exercise the release bundle with real controls. No window.town or
+  // other development-only hooks are available in a packaged build.
+  for(const [id,count,w,h] of [['isle',6,1366,768],['valley',7,1920,1080],['town',0,1280,720]]){
+   await p.setViewportSize({width:w,height:h})
+   await p.keyboard.press('w')
+   await p.waitForSelector('.world-print canvas[data-ready]')
+   await p.locator('[data-region="'+id+'"]').click()
+   await p.locator('.look-around').click()
+   await p.waitForFunction(id=>JSON.parse(localStorage.getItem('mosslight.play.1'))?.world.region===id,id)
+   await p.waitForSelector('.world-print',{state:'detached'})
+   if(count){
+    await p.keyboard.press('m')
+    await p.waitForSelector('.atlas-map button')
+    assert.equal(await p.locator('.atlas-map button').count(),count)
+    await p.locator('.atlas-map button').last().click()
+    await p.waitForSelector('.atlas-map',{state:'detached'})
+    await p.waitForTimeout(1200)
+    await p.keyboard.press('v')
+    const start=await p.evaluate(()=>{window.framesPainted=0;return performance.now()})
+    await p.waitForTimeout(2600)
+    const data=await p.evaluate(t=>[Math.round(window.framesPainted*1000/(performance.now()-t)),JSON.parse(localStorage.getItem('mosslight.play.1')).hero],start)
+    console.log('Regional panorama, frames/sec, hero',id,data)
+    assert(data[0]>2)
+    await p.keyboard.press('Home')
+   }
+  }
   assert.deepEqual(errors,[])
   console.log('Production build: no page errors')
  }finally{await b.close()}

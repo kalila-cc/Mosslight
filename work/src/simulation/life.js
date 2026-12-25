@@ -4,6 +4,8 @@
 
   const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const seatTypes=new Set(['bench','swing','parasol','fishing']);
+  const isSeat=p=>p?.baseX!=null && seatTypes.has(p.type);
   const human = a => a.species === 'human';
   const copy = value => JSON.parse(JSON.stringify(value));
   const finite = (n, fallback) => Number.isFinite(n) ? n : fallback;
@@ -25,9 +27,9 @@
   // on the ground. Only the static corners need a visibility graph.
   const oldEast = 4840;
   const beachPlace = p => ['shell','sandcastle','ferry'].includes(p.kind);
-  function navigation(blocks,extra=0) {
+  function navigation(blocks,extra=0,bounds) {
     // Only maps supplying the shoreline can safely open the eastern edge.
-    const x0 = 460, x1 = blocks.some(b=>b.type==='sea' && b.w>0 && b.h>0) ? 5800 : oldEast, y0 = 410, y1 = 2160;
+    const {x0,x1,y0,y1}=bounds||{x0:460,x1:blocks.some(b=>b.type==='sea' && b.w>0 && b.h>0)?5800:oldEast,y0:410,y1:2160};
     const walls = blocks.filter(b => b.w > 0 && b.h > 0)
       .map(b => {
         // Even a shortcut, a side step or a restored route must fit the
@@ -73,12 +75,21 @@
       for (const c of corners) test(c.x,c.y);
       return best || {x:x0,y:y0};
     }
+    // A visibility bit refers to a pair of obstacle corners, never to an
+    // actor or its destination. Only an exact match can reuse packaged data.
+    // Custom layouts and unbundled source use the live intersection test.
+    const tables=typeof MOSS_WALK_EDGES==='undefined'?null:MOSS_WALK_EDGES;
+    const key=tables && JSON.stringify([x0,x1,y0,y1,...walls.map(w=>[w.l,w.t,w.r,w.b])]);
+    const bits=tables?.[key] && atob(tables[key]);
     const graph = corners.map(() => []);
-    for (let i = 0; i < corners.length; i++) for (let j = 0; j < i; j++) {
-      if (!clear(corners[i],corners[j])) continue;
+    let pair=0;
+    for (let i = 0; i < corners.length; i++) for (let j = 0; j < i; j++,pair++) {
+      const visible=bits ? bits.charCodeAt(pair>>>3)&(1<<(pair&7)) : clear(corners[i],corners[j]);
+      if (!visible) continue;
       const d = dist(corners[i],corners[j]);
       graph[i].push([j,d]); graph[j].push([i,d]);
     }
+    tables?.record?.(key,graph);
     // A* with transient start/end points. A blocked click snaps to the bank
     // or doorstep, while an inaccessible district is never reached by teleporting.
     function path(a,goal,avoid) {
@@ -137,8 +148,8 @@
     return total;
   }
   const mix = (a,b,t) => ({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
-  function walkingMap(blocks) {
-    const nav = navigation(blocks), wide = navigation(blocks,19);
+  function walkingMap(blocks,bounds) {
+    const nav = navigation(blocks,0,bounds), wide = navigation(blocks,19,bounds);
     // Preserve tight alleys and exact clicked endpoints. When there's room,
     // leave enough clearance for a quadratic arc around each hard corner.
     function path(start,end,avoid) {
@@ -179,8 +190,8 @@
     mill:  ['idle','仰头看风车','听磨盘转动','一小穗麦子'],
     market:['eat','尝一口菜园的收成','帮忙摆菜','一颗南瓜籽'],
     watch: ['idle','看小羊低头吃草','给牧场添草料','一绺软羊毛'],
-    tend:  ['idle','闻闻湿润的泥土','给幼苗浇水','一小包菜籽'],
-    crop:  ['idle','凑近了看菜畦','弯腰看看菜畦','一片嫩叶'],
+    tend:  ['idle','闻闻菜籽的味道','看看架上的菜籽','一小包菜籽'],
+    crop:  ['idle','凑近闻闻菜叶','弯腰看看地里的菜','一片嫩叶'],
     food:  ['eat','小口尝鲜','分装点心','一枚麦穗'],
     play:  ['play','绕着玩具打转','整理玩具','一颗彩珠'],
     rest:  ['idle','伸伸懒腰','坐下歇脚','一片心形叶'],
@@ -210,10 +221,16 @@
     ]
   };
 
-  function create({people = [],places = [],blocks = [],farm,onHarvest,saved,now = Date.now(),emit} = {}) {
-    const nav = walkingMap(blocks), placeById = new Map(places.map(p => [p.id,p]));
+  function create({people = [],places = [],blocks = [],bounds,local,journal:sharedJournal,farm,onHarvest,onWater,onHomeTrip,saved,now = Date.now(),emit} = {}) {
+    let nav = walkingMap(blocks,bounds);
+    const placeById = new Map(places.map(p => [p.id,p]));
+    const town = !local || local.id==='town';
     const beach = places.filter(beachPlace);
+    const pool = places.find(p=>p.kind==='bath' && p.spa);
     const shade = places.find(p=>p.type==='parasol');
+    const pier = places.find(p=>p.kind==='angling');
+    const telescope = places.find(p=>p.type==='scope' && p.scope);
+    let observation=null;
     let clock = finite(+now,Date.now());
     const prior = saved && saved.v === 1 && Array.isArray(saved.residents) ? copy(saved) : null;
     const previous = new Map((prior?.residents || []).filter(Boolean).map(a => [a.id,a]));
@@ -232,7 +249,7 @@
       }
       return result;
     }
-    const journal = (Array.isArray(prior?.journal) ? prior.journal : [])
+    const journal = sharedJournal || (Array.isArray(prior?.journal) ? prior.journal : [])
       .filter(j => j && typeof j.text === 'string' && Array.isArray(j.ids)).slice(0,80);
     let weather = {kind:'clear',daylight:1};
     let offline = false, pendingNotes = [];
@@ -247,24 +264,33 @@
       const time=clamp(duration-remaining,0,duration);
       a.reaction={kind,duration,time,progress:time/duration,dir:a.dir};
     }
+    const visitRadius=174, movedVisits=[];
     const actors = people.map((p,i) => {
       const s = previous.get(p.id);
-      const pos = nav.nearest(finite(s?.x,p.x),finite(s?.y,p.y));
+      const x=finite(s?.x,p.x),y=finite(s?.y,p.y);
+      // Recover the occupied side before nearest-ground projection can
+      // turn a saved in-water pose into an ordinary stop beside the tub.
+      const spa=pool?.spa;
+      const soaking=spa&&s?.activity==='bath'&&!human(p)&&x!==spa.x&&
+        Math.abs(x-spa.x)<=spa.foot.half&&y>=spa.bank-spa.foot.back&&y<=spa.bank+spa.foot.front;
+      const pos=soaking?bathFoot(p,Math.sign(x-spa.x)):nav.nearest(x,y);
       const m = s?.brain || {};
       const speed = finite(s?.speed,0) || range(27,39) + (p.trait === '活泼' ? 5 : 0);
       const a = {...p,...pos,speed,dir:s?.dir === -1 ? -1 : s?.dir === 1 ? 1 : (i%2 ? -1 : 1),
         moving:false,state:s?.state || 'idle',action:s?.action || '打量四周',
-        bubble:s?.bubble || '',target:null};
+        bubble:s?.bubble || '',...(s?.activity?{activity:s.activity}:{}),...(s?.seat?{seat:s.seat}:{}),target:null};
       const opening = !s && p.id === 'mochi';
       const brain = {
         pace:finite(m.pace,speed),wait:finite(m.wait,-1),speech:finite(m.speech,0),
+        dwell:a.activity?finite(m.dwell,m.wait+2):undefined,
+        lastCast:m.lastCast,bite:a.activity==='fishing'?!!m.bite:undefined,
         until:finite(m.until,0),opening:m.opening ?? (opening ? 1 : 0),
         hunger:finite(m.hunger,-1),trust:finite(m.trust,0),play:finite(m.play,0),
         meeting:m.meeting || null,lastGift:m.lastGift || null,dayNap:!!m.dayNap,
         partner:m.partner ?? null,waiting:!!m.waiting,velocity:finite(m.velocity,0),
         memory:m.memory || '',likes:m.likes || {},bonds:m.bonds || {},met:m.met || {},
         keepsake:m.keepsake || null,spot:m.spot || null,plan:m.plan || null,
-        lastPlace:m.lastPlace ?? null,goal:m.goal || null,route:[],stepAside:null,
+        seatCooldown:m.seatCooldown,lastPlace:m.lastPlace ?? null,soakedAt:m.soakedAt,goal:m.goal || null,route:[],stepAside:null,
         // Legacy saves don't distinguish clicked places from autonomous visits.
         // Honour the current visit or remaining pause once, until decide().
         playerAction:m.playerAction ?? !!(m.goal?.command || m.goal?.place ||
@@ -277,7 +303,14 @@
       if (!s) brain.until = clock + (opening ? 11000 : range(1000,3200));
       stateById.set(p.id,brain);
       if (brain.goal && Number.isFinite(brain.goal.x) && Number.isFinite(brain.goal.y)) {
-        const g = brain.goal;
+        const g = brain.goal, place=placeById.get(g.place);
+        // The old stopping point may still be walkable after the prop moved.
+        // Reserve a fresh one once everyone's position and goal are known.
+        if(place?.spots?.length && dist(place,g)>visitRadius){
+          movedVisits.push([a,place]);
+          return a;
+        }
+        if(pool&&g.place===pool.id&&g.bathSide)Object.assign(g,bathFoot(a,g.bathSide));
         Object.assign(g, nav.nearest(g.x,g.y));
         // Re-plan on load so a map update cannot leave an old path through a house.
         brain.route = nav.path(a,g) || [];
@@ -293,13 +326,13 @@
       return a;
     });
     const byId = new Map(actors.map(a => [a.id,a]));
-    const lang = byId.get('lang');
+    let lang = town && byId.get('lang');
     // Keep the child's pace in step with the foreshortened sole tracks in
     // stride.js. A step into the scene covers less screen space than a
     // sideways step, but takes just as long.
     const beachPace=30;
     function walkingLimit(a,p,d,speed){
-      if(a!==lang)return speed;
+      if(a!==lang)return speed*(local?.pace(a,p,weather)??1);
       const y=d>0?(p.y-a.y)/d:0;
       return Math.min(speed,wet()||dark()?27:beachPace)/Math.sqrt(1+(1/.515**2-1)*y*y);
     }
@@ -337,9 +370,26 @@
     // or seated resident in place, and re-plan any displaced walk.
     if(prior){
       const settled=[];
-      const priority=a=>a.moving?2:a.state==='sleep'?0:1;
+      const priority=a=>a.activity==='bath'||a.seat?-1:a.moving?2:a.state==='sleep'?0:1;
       for(const a of [...actors].sort((a,b)=>priority(a)-priority(b))){
         const m=mind(a);
+        // A bank side can only be held by one guest, regardless of
+        // whether their feet use the outer steps or the inner trough.
+        if(pool&&a.activity==='bath'){
+          const side=Math.sign(a.x-pool.x);
+          const p=bathFoot(a,side);
+          if(!side||dist(a,p)>1||settled.some(b=>bathSide(b)===side)){
+            hold(a,'idle','看看池里的水汽',1);
+          }
+        }
+        if(a.seat){
+          const {place,slot}=a.seat,p=placeById.get(place);
+          if(!isSeat(p)||a.activity!==p.type+'-seat'||a.moving||
+            !(p.type==='bench'?Math.abs(slot)===1:slot===0)||dist(a,seatFoot(p,slot))>4||
+            settled.some(b=>b.seat?.place===place&&b.seat.slot===slot)){
+            hold(a,'idle','看了看四周',1);
+          }
+        }
         const fits=p=>settled.every(b=>m.meeting?.other===b.id || m.partner===b.id || gapSq(p,b)>=clearance**2);
         if(!fits(a)){
           const spot=nearbySpot(a,a,fits,210);
@@ -365,10 +415,11 @@
       return dark() && (h>=22 || h<5);
     }
     function homeTime(a,ms=clock) {
-      if(a!==lang)return bedtime(ms);
+      if(a.id!=='lang')return bedtime(ms);
       const h=hourAt(ms);
       return h>=19 || h<6;
     }
+    const wantsHome = (a,ms=clock) => !!a.home && homeTime(a,ms);
     function animalNight(ms=clock) {
       if (!Number.isFinite(weather.hour)) return dark();
       const h=hourAt(ms);
@@ -379,6 +430,7 @@
     }
     function record(text, ...members) {
       const row = {time:Math.round(clock),text,ids:members.map(a => a.id)};
+      if(local)row.region=local.id;
       if (offline) { pendingNotes.unshift(row); pendingNotes.length = Math.min(4,pendingNotes.length); }
       else { journal.unshift(row); if (journal.length > 80) journal.pop(); }
     }
@@ -395,8 +447,10 @@
       }
     }
     function hold(a,state,action,seconds) {
+      if(observation?.actor===a)observation=null;
       const m = mind(a);
       endReaction(a);
+      delete a.activity;delete a.seat;delete m.dwell;delete m.bite;
       a.state = state; a.action = action; a.moving = false; a.target = null;
       m.goal = null; m.route = []; m.stepAside = null; m.wait = seconds; a.speed = m.pace;
       m.velocity=0; m.dayNap=false;
@@ -410,7 +464,7 @@
     // different visitors can be projected to the same point by a wall.
     function vacant(a,p,space=clearance+6,except) {
       for(const b of actors){
-        if(a===b || b===except)continue;
+        if(a===b || b===except || b.journey==='ride')continue;
         const m=mind(b),q=m.stepAside||m.goal||b;
         if(gapSq(p,q)<space*space) return false;
       }
@@ -445,6 +499,7 @@
       return true;
     }
     function depart(a,dest,route,goal,action,speed) {
+      if(observation?.actor===a)observation=null;
       const m = mind(a);
       retryAt.delete(a); blockedAt.delete(a); reconsider.delete(a);
       // Keep only the forward component of an interrupted walk. A fresh
@@ -455,6 +510,7 @@
         m.velocity=dot>0 ? m.velocity*clamp(dot/(dist(a,from)*dist(a,to)),0,1) : 0;
       }
       endReaction(a);
+      delete a.activity;delete a.seat;delete m.dwell;delete m.bite;
       m.route = route; m.goal = {...goal,...dest}; m.stepAside = null; m.wait = 0;
       a.state = 'walk'; a.action = action; a.moving = true; a.speed = speed || m.pace;
       if(a===lang)a.speed=Math.min(a.speed,beachPace);
@@ -560,6 +616,7 @@
     }
     function prefer(a,p) {
       const m = mind(a);
+      if(p===pier || p===pool&&recentBath(m) || isSeat(p)&&(seatClosed(p)||recentSeat(m,p)))return 0;
       let weight = 1;
       switch (p.kind) {
         case 'market': case 'food': weight = (0.6 + m.hunger*5) * (a.trait === '贪吃' ? 2.4 : 1); break;
@@ -583,15 +640,317 @@
       for (const b of actors) {
         if (a !== b && (mind(b).goal?.place === p.id || (!b.moving && dist(b,p)<120))) visitors++;
       }
+      weight*=local?.preference(a,p,weather)??1;
       const radius = a.trait === '好奇' ? 490 : 330;
       return weight * (1 + (m.likes[p.id] || 0)/13) / ((1 + (distance / radius)**3) * (1 + visitors*visitors*0.45))
         * (m.lastPlace === p.id ? 0.06 : 1);
     }
+    // Claims live in the walk destination or in the occupied bank position.
+    // Dropping a walk, boarding a train and restoring a save therefore
+    // cannot strand a lock. Long-distance callers only join the line on arrival.
+    function recentBath(m){return m.soakedAt!=null&&clock<m.soakedAt+240000;}
+    function bathSide(a){
+      if(a.activity==='bath')return Math.sign(a.x-pool.x);
+      return mind(a).goal?.bathSide||0;
+    }
+    function bathFoot(a,side){
+      const {entry,paw,bank}=pool.spa,person=human(a);
+      return {x:pool.x+side*(person?entry:paw),y:person?bank:pool.y};
+    }
+    function enterBath(a,preferred=0){
+      if(weather.kind==='storm')return false;
+      const side=preferred||Math.sign(a.x-pool.x)||1;
+      for(const d of [side,-side]){
+        const p=bathFoot(a,d);
+        if(actors.some(b=>a!==b && (bathSide(b)===d || gapSq(b,p)<clearance**2)) || !vacant(a,p) || reserved(p))continue;
+        const route=nav.inside(p.x,p.y)&&nav.path(a,p);
+        if(!route)continue;
+        depart(a,p,route,{place:pool.id,bathSide:d},'去暖石温泉');
+        return true;
+      }
+      return false;
+    }
+    function visitBath(a,side){
+      if(weather.kind==='storm')return false;
+      if(dist(a,pool)<266 && !actors.some(b=>b.activity==='bath-wait') && enterBath(a,side))return true;
+      // A new arrival can occupy the usual waiting spot. Look for the
+      // nearest free patch on dry land before crossing the whole entrance.
+      const near=side||Math.sign(a.x-pool.x)||1,spots=[];
+      for(const [width,dy] of [[177,68],[96,107],[265,38],[265,111]]){
+        for(const d of [near,-near]){
+          const p={x:pool.x+width*d,y:pool.spa.bank+dy};
+          if(nav.inside(p.x,p.y)&&vacant(a,p,80)&&!reserved(p))spots.push(p);
+        }
+      }
+      for(const p of spots.sort((l,r)=>dist(a,l)-dist(a,r))){
+        const route=nav.path(a,p);
+        if(!route)continue;
+        depart(a,p,route,{place:pool.id,bank:true},'去暖石温泉');
+        return true;
+      }
+      return false;
+    }
+    function queueBath(a){
+      hold(a,'idle','在池边等个空位',120);
+      a.activity='bath-wait';
+      mind(a).lastPlace=pool.id;
+      a.dir=Math.sign(pool.x-a.x)||a.dir;
+    }
+    function finishBath(a){
+      // Reversing a partly completed entry must start at precisely the
+      // current stair, even when the player changes time/weather.
+      const m=mind(a),age=m.dwell-m.wait;
+      m.wait=Math.max(0,Math.min(m.wait,age,human(a)?pool.spa.steps:.84));
+      m.dwell=age+m.wait;
+      say(a,'',0);
+    }
+    function bathing(a,m,dt){
+      if(a.activity==='bath-wait'){
+        if(weather.kind==='storm'||m.wait<=0||wantsHome(a)){
+          hold(a,'idle','离开池边',.3);return;
+        }
+        // Earlier arrivals get the first opportunity to take a free lane.
+        m.wait-=dt;
+        if(!actors.some(b=>b!==a&&b.activity==='bath-wait'&&mind(b).wait<m.wait))enterBath(a);
+        return;
+      }
+      const age=m.dwell-m.wait,{steps,change}=pool.spa;
+      const end=human(a)?steps:.84;
+      if((weather.kind==='storm'||wantsHome(a))&&m.wait>end)finishBath(a);
+      m.wait-=dt;
+      if(m.wait<=0){
+        hold(a,'idle',human(a)?'理好衣领':'甩了甩爪子',1.05);
+        m.lastPlace=pool.id;
+        m.soakedAt=clock;
+      }else if(human(a)){
+        const u=Math.min(age+dt,m.wait);
+        a.action=u>=steps?'在暖石温泉泡汤':m.wait<=age+dt?
+          (u<change+.48?'换回外衣':'慢慢走上石阶'):(u<change+.48?'叠好衣服':'慢慢走进温泉');
+        if(age<steps+.55&&age+dt>=steps+.55&&m.wait>steps){
+          const friend=actors.find(b=>b!==a&&human(b)&&b.activity==='bath'&&
+            mind(b).wait>steps && mind(b).dwell-mind(b).wait>=steps+.55);
+          if(friend){
+            const other=mind(friend),score=Math.min(100,(m.bonds[friend.id]||0)+4);
+            strengthen(a,friend,score);strengthen(friend,a,score);
+            const text=a.name+'和'+friend.name+'一起泡了温泉。';
+            m.memory='和'+friend.name+'一起泡了温泉。';
+            other.memory='和'+a.name+'一起泡了温泉。';
+            record(text,a,friend);
+            if(!friend.bubble)say(a,'一起泡会儿吧',2.6);
+          }else say(a,weather.season==='winter'?'暖和多了':'水温刚好',2.8);
+        }
+      }
+    }
+    // A view belongs to one deliberate walk. A normal visit to the lookout
+    // (or a restored save) must never open a window over the wallpaper.
+    const scopeFoot=a=>a.id==='lang'?telescope.scope.child:telescope.scope.adult;
+    function scopeAction(a){
+      if(!a||!human(a))return {blocked:true,label:'先跟随一位居民，再来用望远镜吧'};
+      if(observation?.actor===a)return {cancel:true,label:a.moving?'取消前往望远镜':'离开望远镜'};
+      const busy=actionBlocked(a);
+      if(busy)return {blocked:true,label:busy};
+      if(!telescope||observation||!vacant(a,scopeFoot(a))||reserved(scopeFoot(a)))
+        return {blocked:true,label:'望远镜前有人，稍等一会儿吧'};
+      return {label:'去用望远镜'};
+    }
+    function visitScope(a){
+      const dest=scopeFoot(a);
+      if(!nav.inside(dest.x,dest.y))return false;
+      const route=nav.path(a,dest);
+      if(!route)return false;
+      depart(a,dest,route,{place:telescope.id,eyepiece:true},'走向望远镜');
+      observation={actor:a,open:false};
+      return true;
+    }
+    function atScope(a,m){
+      const visit=observation;
+      if(dist(a,scopeFoot(a))>1){hold(a,'idle','在旁边看风景',1.2);return;}
+      hold(a,'idle',telescope.kind==='summit'?'用望远镜看远山':'用望远镜看海',5);
+      observation=visit;
+      a.dir=1;
+      a.activity='observing';
+      m.dwell=m.wait;
+      say(a,'',0);
+    }
+    function enterScope(){
+      if(!observation||observation.open)return false;
+      const a=observation.actor,m=mind(a);
+      if(a.activity!=='observing'||m.dwell-m.wait<1.85)return false;
+      observation.open=true;
+      return true;
+    }
+    function endScope(){
+      if(!observation)return;
+      const a=observation.actor,m=mind(a);
+      observation=null;
+      if(a.activity==='observing'){
+        const age=m.dwell-m.wait;
+        m.wait=.88;m.dwell=age+m.wait;
+        a.action='从望远镜前直起身';
+      }else if(m.goal?.eyepiece)hold(a,'idle','停下脚步',1.2);
+    }
+
+    // A cast belongs to a single dry spot, including the walk out to it.
+    // Its reservation follows the normal goal/activity lifetime, so changing
+    // plans or boarding a ferry cannot leave a permanently occupied pier.
+    const onPier=a=>a.activity==='fishing'||a.activity==='watch-fish';
+    const headingToPier=a=>pier&&mind(a).goal?.place===pier.id;
+    function pierBusy(a){
+      return !pier||!vacant(a,pier)||actors.some(b=>b!==a&&(onPier(b)||headingToPier(b)));
+    }
+    function pierAction(a){
+      if(onPier(a))return {label:human(a)?'收竿':'不看鱼了'};
+      if(headingToPier(a))return {label:'取消前往木台'};
+      if(wet())return {blocked:true,label:weather.kind==='storm'?'雷雨时先别去水边':'等雨停了再来吧'};
+      if(pierBusy(a))return {blocked:true,label:'木台上已经有人了'};
+      return {start:true,label:human(a)?'去木台钓鱼':'去木台看鱼'};
+    }
+    function visitPier(a){
+      if(wet()||pierBusy(a)||!nav.inside(pier.x,pier.y)||reserved(pier))return false;
+      const dest={x:pier.x,y:pier.y},route=nav.path(a,dest);
+      if(!route)return false;
+      depart(a,dest,route,{place:pier.id},human(a)?'去睡莲塘钓鱼':'去木台看鱼');
+      return true;
+    }
+    function castLine(a,m){
+      if(wet()||dist(a,pier)>4||pierBusy(a)){
+        hold(a,'idle',wet()?'等雨停一停':'在岸边看看水面',1.4);
+        return;
+      }
+      a.dir=-1;
+      if(!human(a)){
+        hold(a,'idle','在木台边看鱼',range(8,14));
+        a.activity='watch-fish';
+      }else{
+        hold(a,'idle','在木台上坐下',range(17,26));
+        a.activity='fishing';
+        m.lastCast=clock;
+        m.bite=random()<(['fisher','netter'].includes(a.id)?.86:.67);
+      }
+      m.dwell=m.wait;
+      say(a,'',0);
+    }
+    function windUp(a,m){
+      if(a.activity==='fishing'){
+        // If a fish is already out of the water, let it splash back first.
+        // Shorten only the wait. Preserve elapsed time so the pose stays put.
+        if(m.wait<=2.36||m.bite&&m.wait<=4.7)return;
+        m.dwell=m.dwell-m.wait+2.36;
+        m.wait=2.36;
+        m.bite=false;
+        a.action='慢慢收线';
+      }else hold(a,'idle','看了看四周',.75);
+      say(a,'',0);
+    }
+    function fishing(a){
+      if(a.activity!=='fishing')return;
+      const m=mind(a);
+      return {age:Math.max(0,m.dwell-m.wait),remaining:m.wait,bite:m.bite};
+    }
+    function fishingStep(a,m,before){
+      const {age,remaining,bite}=fishing(a);
+      if(bite&&before>1.74&&remaining<=1.74){
+        m.memory='在睡莲塘钓到一条小鱼，又把它放回了水里。';
+        record(a.name+m.memory,a);
+        like(a,pier,3);
+      }
+      a.action=remaining<.94?'起身收好折凳':remaining<1.6?'收好鱼竿':bite&&remaining<2.9?'把小鱼放回水里':
+        remaining<(bite?4.7:2.5)?'慢慢收线':bite&&remaining<6?'浮漂动了':
+        age<1.1?'在木台上坐下':age<2.36?'往水面抛竿':'在睡莲塘钓鱼';
+    }
+    // A seat is claimed by the walk, then by its rider. Cancelling either
+    // frees just that place, including when a journey changes the map.
+    function claimed(a,p,slot) {
+      return actors.some(b=>{
+        if(b===a)return false;
+        const dest=mind(b).goal;
+        return b.seat?.place===p.id && b.seat.slot===slot ||
+          dest?.place===p.id && dest.slot===slot;
+      });
+    }
+    function recentSeat(m,p){
+      return m.lastPlace===p.id && m.seatCooldown>clock;
+    }
+    function seatClosed(p){
+      return wet() && (p.type!=='parasol'||weather.kind==='storm');
+    }
+    function seatAction(a,p) {
+      if(!isSeat(p))return;
+      if(a.seat?.place===p.id)return {exit:true,label:p.type==='swing'?'从秋千上下来':'起身'};
+      if(mind(a).goal?.place===p.id)return {cancel:true,label:'取消前往'};
+      if(seatClosed(p))return {blocked:true,label:weather.kind==='storm'?'等雷雨过去再来吧':'等雨停了再坐吧'};
+      const full=p.type==='bench'?claimed(a,p,-1)&&claimed(a,p,1):claimed(a,p,0);
+      if(full)return {blocked:true,label:p.type==='bench'?'长椅上坐满了':p.type==='swing'?'秋千有人在用':'这里有人坐了'};
+      return {start:true,label:p.type==='swing'?'去荡秋千':'坐一会儿'};
+    }
+    function seatFoot(p,slot){
+      // Both visitors can approach without sharing the same standing spot.
+      const x=p.baseX+(p.type==='parasol'?5:slot*Math.max(40,40*p.k));
+      return {x,y:p.baseY+28};
+    }
+    function visitSeat(a,p,side=0){
+      if(seatClosed(p))return false;
+      const first=side||Math.sign(a.x-p.baseX)||1;
+      for(const slot of p.type==='bench'?[first,-first]:[0]){
+        if(claimed(a,p,slot))continue;
+        const foot=seatFoot(p,slot);
+        if(!nav.inside(foot.x,foot.y)||reserved(foot)||!vacant(a,foot,clearance+2))continue;
+        const route=nav.path(a,foot);
+        if(!route)continue;
+        depart(a,foot,route,{place:p.id,slot},p.type==='swing'?'去荡秋千':'去'+p.name);
+        return true;
+      }
+      return false;
+    }
+    function sitDown(a,p,m){
+      const slot=m.goal?.slot;
+      if(slot==null||seatClosed(p)||claimed(a,p,slot)||dist(a,seatFoot(p,slot))>4){
+        hold(a,'idle','看了看四周',1.2);
+        return;
+      }
+      const swing=p.type==='swing',other=actors.find(b=>b!==a&&b.seat?.place===p.id);
+      const action=swing?'坐在秋千上看海':p.type==='parasol'?(wet()?'在伞下听雨':'在躺椅上歇脚'):p.type==='fishing'?'坐在湖边看鱼':
+        p.kind==='watch'?'坐在长椅上看小羊':human(a)?'坐在长椅上歇脚':'坐在长椅上看风景';
+      const nap=!m.playerAction && !human(a) && p.type==='bench' && !other && !wet() &&
+        (animalNight()?random()<.48:!actors.some(b=>b.state==='sleep'&&!human(b))&&random()<.06);
+      // Leave time to switch the camera and bring a second friend over.
+      const duration=m.playerAction?(p.type==='bench'?range(62,92):range(32,48)):
+        nap?range(7,14):swing?range(15,25):range(17,29);
+      hold(a,nap?'sleep':'idle',nap?'在长椅上打个盹':action,duration);
+      m.dayNap=nap&&!animalNight();
+      a.activity=p.type+'-seat';
+      a.seat={place:p.id,slot};
+      m.dwell=m.wait;
+      a.dir=-slot||a.dir;
+      say(a,'',0);
+      if(other&&other.state!=='sleep'){
+        const score=Math.min(100,(m.bonds[other.id]||0)+2);
+        strengthen(a,other,score);strengthen(other,a,score);
+        if(!m.memory||random()<.23)m.memory='和'+other.name+'一起坐在'+p.name+'上，听了一会儿风声。';
+      }
+    }
+    function standUp(a,m){
+      // Match sittingPose's transfer. If interrupted on the first step,
+      // reverse only the part already taken, without finishing the climb.
+      const age=m.dwell-m.wait;
+      const progress=clamp((age-.1)/(human(a)?1.24:.88),0,1);
+      m.wait=Math.min(m.wait,progress*.84);
+      m.dwell=age+m.wait;
+      a.action=a.activity==='swing-seat'?'从秋千上下来':'慢慢起身';
+      if(a.state==='sleep'){a.state='idle';m.dayNap=false;}
+      say(a,'',0);
+    }
     function visit(a,p,side=0,explicit=false) {
+      if(isSeat(p))return (explicit||!recentSeat(mind(a),p))&&visitSeat(a,p,side);
+      if(p===pier)return visitPier(a);
+      if(p===telescope&&explicit)return visitScope(a);
+      if(p===pool)return (explicit||!recentBath(mind(a)))&&visitBath(a,side);
       // Reserve a little space around the prop for other visitors.
       const dir = side || (random()<0.5 ? -1 : 1);
       let point, best = Infinity;
-      for (const [dx,dy] of [[dir*43,7],[-dir*43,7],[0,81],[dir*92,57],[-dir*92,57],[dir*119,0],[-dir*119,0],[dir*96,-60],[-dir*96,-60],[0,-91]]) {
+      const spots=p.kind==='tend'?[[dir*117,-20],[-dir*117,-20],[0,66]]:
+        p.kind==='perch'&&a.species==='panda'?[[42,0],[0,0]]:p.spots||[[dir*43,7],[-dir*43,7],[0,81],[dir*92,57],[-dir*92,57],[dir*119,0],[-dir*119,0],[dir*96,-60],[-dir*96,-60],[0,-91]];
+      for (const [dx,dy] of spots) {
         const candidate = nav.nearest(p.x+dx,p.y+dy);
         if(!vacant(a,candidate) || (!explicit && reserved(candidate)))continue;
         // Prefer the near side when both spots fit. A group should not
@@ -600,7 +959,7 @@
           (candidate.y>hedgeLine?45:0) + (side && side*dx<0?38:0);
         if (cost<best) { point = candidate; best = cost; }
       }
-      if(!point) point=nearbySpot(a,p,q=>vacant(a,q),174);
+      if(!point) point=nearbySpot(a,p,q=>vacant(a,q),visitRadius);
       if(!point)return false;
       const action = (side ? '结伴去' : '去') + p.name;
       return go(a,point,{place:p.id},action,undefined,explicit);
@@ -622,27 +981,33 @@
     }
     // A shift changes destinations, but a gift or a promise is still honoured first.
     const shifts = {
-      farmer: ['小铜水壶','清晨菜摊','牧场长椅','麦香磨坊'],
-      baker: ['出炉的面包篮','邮差的点心袋','野餐篮','出炉的面包篮'],
-      post: ['山风邮筒','小红信箱','阅报长椅','山风邮筒'],
-      gardener: ['晚香花床','花房的雨水盆','蜂蜜花坡','花园凉椅'],
-      book: ['阅报长椅','木头长椅','松果篝火','阅报长椅'],
-      artist: ['红苹果筐','铃兰花田','看水长椅','果树下的长椅'],
-      fisher: ['泉水石碗','野餐篮','看水长椅','看水长椅']
+      farmer: ['浇水壶','清晨菜摊','牧场长椅'],
+      baker: ['出炉的面包篮','邮差的点心袋','野餐篮'],
+      post: ['山风邮筒','小红信箱','阅报长椅'],
+      gardener: ['晚香花床','花房的雨水盆','蜂蜜花坡'],
+      book: ['阅报长椅','木头长椅','松果篝火'],
+      artist: ['红苹果筐','铃兰花田','看水长椅'],
+      fisher: ['泉水石碗','野餐篮','看水长椅']
     };
     const workLines = {
-      farmer: ['照看菜苗','把蔬菜摆上摊','给小羊添干草','在磨坊门口打盹'],
-      baker: ['把第一炉面包装好','给邮差留一份面包','给晚归的人留点心','在炉边打盹'],
-      post: ['分好今天的信件','取走小镇的信','读家里的来信','在邮局门前歇脚'],
-      gardener: ['数刚开的花','给花圃浇水','等最后一只蜜蜂回家','在花香里打盹'],
-      book: ['读早报','准备明天的故事','讲星星的故事','读完最后一页'],
-      artist: ['调一抹苹果红','画下铃兰的影子','画水里的落日','把画册抱在怀里'],
-      fisher: ['沿池塘散步','吃午饭','收好小船的缆绳','听池塘里的虫鸣']
+      farmer: ['整理工具架','把蔬菜摆上摊','给小羊添干草'],
+      baker: ['把第一炉面包装好','给邮差留一份面包','给晚归的人留点心'],
+      post: ['分好今天的信件','取走小镇的信','读家里的来信'],
+      gardener: ['数刚开的花','看看盆里还有多少水','等最后一只蜜蜂回家'],
+      book: ['读早报','准备明天的故事','讲星星的故事'],
+      artist: ['调一抹苹果红','画下铃兰的影子','画水里的落日'],
+      fisher: ['沿池塘散步','吃午饭','收好小船的缆绳']
     };
     function job(a) {
-      if (!shifts[a.id]) return null;
+      const duty=local?.job(a,weather);
+      if(duty){
+        const p=placeById.get(duty.id);
+        if(p)return {...duty,p};
+      }
+      if (!town || !shifts[a.id]) return null;
       const hour = hourAt(clock);
-      const period = bedtime() ? 3 : hour<11 ? 0 : hour<17 ? 1 : 2;
+      if(bedtime())return null;
+      const period = hour<11 ? 0 : hour<17 ? 1 : 2;
       const name=shifts[a.id][period];
       const p=places.find(q=>q.name===(wet() && name==='松果篝火'?'阅报长椅':name));
       let line=workLines[a.id][period];
@@ -654,34 +1019,63 @@
       if(wet() && a.id==='book' && period===2)line='听雨点敲在伞上';
       return p && {p,period,line};
     }
-    // Queue the planting, not just the plot: an old save or a new sowing
-    // must never transfer a pending request to the next crop.
-    const worker=farm && [byId.get('farmer'),byId.get('gardener')].find(a=>a && human(a));
-    const orders=[], duration=4.8;
-    let retryHarvest=0;
+    // One worker handles both kinds of field work. Associate each request
+    // with a planting so a save or a new crop cannot inherit yesterday's job.
+    const rack=places.find(p=>p.kind==='tend');
+    const availableWorker=()=>farm && ['farmer','gardener'].map(id=>byId.get(id)).find(a=>a && human(a) && !a.journey);
+    let worker=availableWorker();
+    if(farm && prior?.harvestBy==='gardener' && byId.has('gardener'))worker=byId.get('gardener');
+    const orders=[],duration=4.8;
+    let retryField=0,nextRound=finite(prior?.nextRound,0);
+    const working=a=>a===worker && (orders.length>0 || !!a.watering);
     // A request may interrupt a stroll or a casual conversation. A real
     // commitment to a field, or a night at home, takes precedence.
-    function unavailable(a,ms=clock){
+    const onGangway=(a,now=clock)=>local?.onGangway?.(a,now);
+    function unavailable(a,ms=clock,gesture=false){
+      if(a?.journey)return a.name+'正在旅途中';
+      if(gesture && a && onGangway(a,ms))return a.name+'正在下船，稍等一下吧';
+      if(pool && a?.activity==='bath')return a.name+'正在泡温泉，再点一下水面就能上岸';
       if(!a || !human(a))return '';
-      if(a.home && homeTime(a,ms))return a.name+(a.state==='sleep'?'已经睡了，明早再来吧':'该回家了，明早再见吧');
-      if(a===worker && orders.length)return a.name+'正忙着收菜，等收完再来吧';
+      if(wantsHome(a,ms))return a.name+(a.state==='sleep'?'已经睡了，明早再来吧':'正要回家，明早再见吧');
+      // The walk to the rack can pause for a player interaction. Keep
+      // the job reserved so travel and other work cannot take it over.
+      if(gesture&&a===worker&&orders[0]?.water&&!a.watering)return '';
+      if(working(a))return a.name+(a.watering||orders[0]?.water?'正在照看菜地，等忙完再来吧':'正忙着收菜，等收完再来吧');
       return '';
     }
+    const actionBlocked=a=>unavailable(a,clock,true);
     function orderIndex(b){
       return b ? orders.findIndex(q=>q.plot===b.id && q.sown===b.sown) : -1;
     }
-    function harvestPending(b){return orderIndex(b)>=0;}
+    function harvestPending(b){const q=orders[orderIndex(b)];return !!q&&!q.water;}
     function harvester(b){return harvestPending(b)?worker:null;}
-    function harvestStatus(b){
+    function fieldStatus(b){
       const i=orderIndex(b);
       if(i<0)return null;
-      const phase=homeTime(worker)?'night':i>0?'waiting':
-        worker.harvest?.plot===b.id?'picking':mind(worker).goal?.harvest===b.id?'walking':'waiting';
-      return {worker,position:i+1,phase};
+      const q=orders[i],w=worker.watering,g=mind(worker).goal;
+      const phase=homeTime(worker)?'night':i>0?'waiting':q.water?
+        w?.stage==='pour'&&w.plot===b.id?'watering':g?.water===b.id?'walking':
+        g?.rack==='take'||w?.stage==='take'?'fetching':'waiting':
+        worker.harvest?.plot===b.id?'picking':g?.harvest===b.id?'walking':'waiting';
+      return {worker,position:i+1,phase,...(q.water?{water:true}:{})};
     }
-    function requestHarvest(b){
-      if(!worker || !b || farm.find(b.id)!==b || !farm.ready(b) || harvestPending(b))return false;
-      orders.push({plot:b.id,sown:b.sown});
+    function queueField(b,water){
+      if(!worker || !b || farm.find(b.id)!==b || orderIndex(b)>=0)return false;
+      if(water ? !rack||wet()||farm.ready(b)||farm.moist(b) : !farm.ready(b))return false;
+      orders.push({plot:b.id,sown:b.sown,...(water?{water:true}:{})});
+      return true;
+    }
+    const requestHarvest=b=>queueField(b,false);
+    const requestWater=b=>queueField(b,true);
+    function dryBed(){
+      if(!worker||!rack||wet())return;
+      return farm.beds.filter(b=>!farm.ready(b)&&!farm.moist(b)&&orderIndex(b)<0)
+        .sort((a,b)=>a.drinks-b.drinks||dist(a,rack)-dist(b,rack))[0];
+    }
+    function startRound(a,b){
+      if(a!==worker||offline||dark()||working(a)||wantsHome(a)||clock<nextRound)return false;
+      if(!requestWater(b||dryBed()))return false;
+      hold(a,'idle','看看哪儿需要浇水',.5);
       return true;
     }
     function inReach(a,b){
@@ -693,35 +1087,160 @@
       a.harvest={plot:b.id,time,duration,progress:time/duration,dir:a.dir};
       if(!time)say(a,'该收菜了',2.2);
     }
+    function refreshStaff(){
+      lang=town && byId.get('lang');
+      if(!worker || !working(worker) || !byId.has(worker.id) || worker.journey)worker=availableWorker();
+      farm?.setHarvestRequester?.(worker?requestHarvest:null);
+    }
+    const atRack=a=>rack&&Math.abs(a.x-rack.baseX)<=38&&Math.abs(a.y-rack.baseY-17)<2;
+    const canPour=(a,b)=>inReach(a,b)&&a.y<=b.y+20&&Math.abs(a.x-b.x)>=50;
+    function handleCan(a,stage,b){
+      const previous=a.watering;
+      const dir=Math.sign((b?.x??rack.baseX)-a.x)||a.dir;
+      const duration=stage==='pour'?5.6:1.55;
+      a.dir=dir;
+      hold(a,'idle',b?'给'+b.name+'浇水':stage==='take'?'拿起浇水壶':'放回浇水壶',duration);
+      a.watering={stage,dir,hand:previous?.hand??-dir,time:0,duration,progress:0,
+        plot:b?.id,x:(b?.x??rack.baseX)-a.x,y:(b?.y??rack.baseY)-a.y};
+    }
+    function carry(a){
+      const {hand,dir}=a.watering;
+      a.watering={stage:'carry',dir,hand};
+    }
+    // If the weather or the shift changes, reverse a pickup on the spot.
+    // A tilted can still has to come down before the worker starts walking.
+    function stopWatering(a){
+      const w=a.watering;
+      if(w?.stage==='take'){
+        w.stage='put';
+        w.progress=1-w.progress;
+        w.time=w.progress*w.duration;
+        hold(a,'idle','整理浇水壶',w.duration-w.time);
+      }else if(w?.stage==='pour'){
+        w.stage='lower';w.release=0;
+        hold(a,'idle','收起浇水壶',.85);
+      }
+    }
     if(worker && Array.isArray(prior?.orders)){
       for(const q of prior.orders){
         const b=farm.find(q?.plot);
-        if(b && q.sown===b.sown)requestHarvest(b);
+        if(b && q.sown===b.sown)queueField(b,!!q.water);
       }
       const b=farm.find(orders[0]?.plot);
-      const savedPick=previous.get(worker.id)?.harvest;
-      if(b && savedPick?.plot===b.id && worker.state==='idle' && inReach(worker,b))
-        startPicking(worker,b,clamp(finite(savedPick.time,0),0,duration));
+      const old=previous.get(worker.id),can=old?.watering;
+      if(b && !orders[0].water && old?.harvest?.plot===b.id && worker.state==='idle' && inReach(worker,b))
+        startPicking(worker,b,clamp(finite(old.harvest.time,0),0,duration));
+      else if(rack && can && ['take','pour','put','carry','lower'].includes(can.stage) && worker.state!=='sleep'){
+        worker.watering={hand:can.hand===1?1:-1,dir:can.dir===-1?-1:1};
+        const bed=farm.find(can.plot);
+        const pouring=(can.stage==='pour'||can.stage==='lower')&&bed&&canPour(worker,bed);
+        if(pouring || ((can.stage==='take'||can.stage==='put')&&atRack(worker))){
+          handleCan(worker,pouring?'pour':can.stage,pouring?bed:null);
+          const w=worker.watering;
+          w.time=clamp(finite(can.time,0),0,w.duration);
+          w.progress=w.time/w.duration;
+          if(can.stage==='lower'||!orders[0]?.water||pouring&&bed!==b){
+            stopWatering(worker);
+            if(can.stage==='lower')w.release=clamp(finite(can.release,0),0,1);
+          }
+        }else carry(worker);
+      }
     }
-    farm?.setHarvestRequester?.(worker?requestHarvest:null);
-    function sendToField(a,b){
-      const side=a.x<b.x?-1:1;
-      // The painted bed ends at y+2; leave room for the worker's feet.
-      for(const dx of [52,-52,110,-110,0]){
-        const p={x:b.x+side*dx,y:b.y+19};
-        if(!nav.inside(p.x,p.y) || !vacant(a,p) || reserved(p))continue;
-        const route=nav.path(a,p);
-        if(!route)continue;
-        depart(a,p,route,{harvest:b.id},'去采收'+b.name,42);
-        return true;
+    refreshStaff();
+    function fieldRoute(a,p,goal,action){
+      if(!nav.inside(p.x,p.y)||!vacant(a,p)||reserved(p))return false;
+      const route=nav.path(a,p);
+      if(!route)return false;
+      depart(a,p,route,goal,action,42);
+      return true;
+    }
+    function sendToField(a,b,water){
+      // A watering can reaches over the front lip, not across a whole bed.
+      // Pick a free corner and aim back at the first row. Harvesting is
+      // possible at any point along the front, including the centre.
+      const side=water?-a.watering.dir:a.x<b.x?-1:1;
+      const offsets=water?[81,-81,108,-108,54,-54]:[52,-52,110,-110,0];
+      for(const dx of offsets){
+        const p={x:b.x+side*dx,y:b.y+(water?18:19)};
+        if(fieldRoute(a,p,water?{water:b.id}:{harvest:b.id},water?'去给'+b.name+'浇水':'去采收'+b.name))return true;
       }
       return false;
     }
+    function fetchOrReturn(a,m,stage){
+      if(m.goal?.rack===stage && clock-(blockedAt.get(a)??clock)<5000)return false;
+      if(clock<retryField)return true;
+      if(atRack(a)){handleCan(a,stage);return true;}
+      for(const dx of [-34,34]){
+        const p={x:rack.baseX+dx,y:rack.baseY+17};
+        if(fieldRoute(a,p,{rack:stage},stage==='take'?'去拿浇水壶':'去放回浇水壶'))return false;
+      }
+      hold(a,'idle','等工具架前的小路空出来',2);
+      retryField=clock+2000;
+      return true;
+    }
+    // Rain supplies the water itself. Discard only the superseded jobs,
+    // even when a different plot is being harvested or the worker is asleep.
+    function reconcileWater(){
+      if(!worker||!orders.length)return;
+      const a=worker,m=mind(a);
+      for(let i=orders.length-1;i>=0;i--){
+        const q=orders[i];
+        if(!q.water)continue;
+        const b=farm.find(q.plot);
+        if(b&&b.sown===q.sown&&!farm.ready(b)&&!farm.moist(b)&&!wet())continue;
+        orders.splice(i,1);
+        if(i!==0)continue;
+        stopWatering(a);
+        if(m.goal?.water||m.goal?.rack==='take')hold(a,'idle',wet()?'看了看天色':'看看菜地',1);
+        retryField=0;
+        refreshStaff();
+      }
+    }
+    function moveCan(a,m,dt,b){
+      const w=a.watering;
+      if(w.stage==='lower'){
+        w.release=Math.min(1,w.release+dt/.85);
+        if(w.release>=1)carry(a);
+        return;
+      }
+      w.time=Math.min(w.duration,w.time+dt);
+      w.progress=w.time/w.duration;
+      m.wait=w.duration-w.time;
+      if(w.time<w.duration)return;
+      if(w.stage==='put'){
+        delete a.watering;
+        hold(a,'idle','理了理袖口',1.2);
+        refreshStaff();
+        return;
+      }
+      carry(a);
+      if(w.stage!=='pour')return;
+      // Credit the planting once, after the water has actually landed.
+      if(b && w.plot===b.id && canPour(a,b) && !wet() && farm.water(b)){
+        orders.shift();
+        nextRound=clock+240000;
+        record(a.name+'给'+b.name+'浇了水。',a);
+        onWater?.(b,a);
+      }
+    }
     function workField(a,m,dt){
-      const q=orders[0],b=farm.find(q.plot);
-      if(!b || b.sown!==q.sown || !farm.ready(b)){
+      const q=orders[0],b=farm.find(q?.plot);
+      const w=a.watering,night=homeTime(a);
+      if(w && w.stage!=='carry'){
+        if(night)stopWatering(a);
+        moveCan(a,m,dt,b);
+        return true;
+      }
+      if(w && (night||!q?.water))return fetchOrReturn(a,m,'put');
+      if(night || !q)return false;
+      if(q.water && !w){
+        if(a.reaction||m.goal?.command)return false;
+        return fetchOrReturn(a,m,'take');
+      }
+      if(!b || b.sown!==q.sown || !q.water&&!farm.ready(b)){
         orders.shift();a.harvest=null;
-        hold(a,'idle','看看菜畦',1);
+        refreshStaff();
+        hold(a,'idle','看看菜地',1);
         return true;
       }
       if(a.harvest){
@@ -732,18 +1251,19 @@
         if(h.time<duration)return true;
         const old=b.stock,amount=farm.harvest(b);
         orders.shift();a.harvest=null;
+        refreshStaff();
         hold(a,'idle','收好菜篮',1.5);
         say(a,'收好了',1.5);
         if(amount)onHarvest?.(b,amount,amount-(b.stock-old),a);
         return true;
       }
-      if(m.goal?.harvest===b.id && clock-(blockedAt.get(a)??clock)<5000)return false;
-      if(clock<retryHarvest)return true;
-      if(!sendToField(a,b)){
+      if((q.water?m.goal?.water:m.goal?.harvest)===b.id && clock-(blockedAt.get(a)??clock)<5000)return false;
+      if(clock<retryField)return true;
+      if(!sendToField(a,b,q.water)){
         // Visitors can occupy all the front seats. Try another bed first.
         orders.push(orders.shift());
-        hold(a,'idle','等菜畦前的小路空出来',2);
-        retryHarvest=clock+2000;
+        hold(a,'idle','等田边的小路空出来',2);
+        retryField=clock+2000;
         return true;
       }
       return false;
@@ -751,7 +1271,10 @@
     // A resident has a real doorstep. Reuse the walking graph on the way
     // home (including at midnight after a time change). A blocked door
     // may be approached from either side, never through the rear wall.
-    const atDoor = a => a.home && dist(a,a.home)<76 && nav.clear(a,a.home);
+    // A doorway is in its owner's native map. Matching coordinates in
+    // another region are never a place to sleep.
+    const away = a => local && a.native && a.native!==local.id;
+    const atDoor = a => a.home && !away(a) && dist(a,a.home)<76 && nav.clear(a,a.home);
     function sleepAtHome(a) {
       hold(a,'sleep','在家里睡觉',3600);
       say(a,'',0);
@@ -763,6 +1286,12 @@
       m.playerAction=false;
       m.meeting=null;
       say(a,'',0);
+      if(away(a)){
+        if(onHomeTrip?.(a,clock))return;
+        hold(a,'idle','等路口空一空',2);
+        m.homeRetry=clock+1850;
+        return;
+      }
       const door=a.home;
       if (atDoor(a) && (dist(a,door)<9 || !vacant(a,door,clearance))) {
         sleepAtHome(a);
@@ -790,7 +1319,7 @@
       if(wet() || dark() || clock<m.nextKick || !drySand(a))return false;
       const friend=actors.find(b=>{
         const n=mind(b);
-        return !human(b) && !n.playerAction && !n.opening && !n.partner && !n.meeting &&
+        return !human(b) && !b.seat && n.goal?.slot==null && !n.playerAction && !n.opening && !n.partner && !n.meeting &&
           (b.state==='idle' || b.state==='walk') && !b.target && !n.plan &&
           Math.abs(b.x-a.x)>78 && Math.abs(b.y-a.y)*3<Math.abs(b.x-a.x) && dist(a,b)<195 && laneFree(a,b,b);
       });
@@ -842,9 +1371,20 @@
     }
     function decide(a) {
       const m = mind(a);
-      m.meeting=null; m.partner=null;
+      const leaving=a.seat;
+      m.meeting=null;delete a.activity;delete a.seat;delete m.dwell;delete m.bite;m.partner=null;
       m.playerAction = false;
-      if(a.home && homeTime(a)){goHome(a);return;}
+      if(wantsHome(a)){goHome(a);return;}
+      if(leaving){
+        // Step out of the approach lane. A deliberate click can always
+        // claim the same place again, but the next idle choice cannot.
+        m.seatCooldown=clock+45000;
+        const side=leaving.slot||a.dir;
+        for(const [dx,dy] of [[29,64],[82,29],[-74,42]]){
+          const p={x:a.x+dx*side,y:a.y+dy};
+          if(nav.inside(p.x,p.y)&&nav.clear(a,p)&&vacant(a,p)&&freeStep(a,p)&&go(a,p,{},'往旁边走了几步'))return;
+        }
+      }
       if (m.opening === 1) { m.opening = 2; wander(a,true); return; }
       if (m.plan) {
         const p = placeById.get(m.plan.id), side = m.plan.side;
@@ -852,17 +1392,26 @@
         if (p && visit(a,p,side)) return;
       }
       if(a===lang){playOnBeach(a);return;}
+      // The boatman and the island fisherman often stop here. A few
+      // neighbours join in when they happen to be near the water.
+      if(pier && !dark() && !wet() && (!m.lastCast||clock-m.lastCast>240000)){
+        const keen=a.id==='fisher'||a.id==='netter';
+        if((keen||a.id==='artist'||a.id==='book')&&dist(a,pier)<(keen?1250:780)
+          &&random()<(keen?.39:.075)&&visitPier(a))return;
+      }
       const shift=job(a);
-      if (shift && random() < (shift.period===3 ? 0.67 : a.id==='farmer' ? 0.60 : 0.36)) {
-        if (dist(a,shift.p)<104) {
-          hold(a,shift.period===3?'sleep':'idle',shift.line,shift.period===3?range(47,125):range(14,29));
+      if (shift && random() < (shift.chance??(a.id==='farmer' ? 0.60 : 0.36))) {
+        if(a===worker && shift.period===0 && startRound(a))return;
+        if (!isSeat(shift.p) && dist(a,shift.p)<104 && nav.clear(a,shift.p)) {
+          if(shift.chance){enjoy(a,shift.p);return;}
+          hold(a,'idle',shift.line,range(14,29));
           return;
         }
         if(visit(a,shift.p))return;
       }
       // Occasionally take the lane east even when the new district is
       // too far away to compete with a familiar neighbourhood favourite.
-      if (!dark() && a.x<3150 && a.x>2030 && !wet() && random()<.095){
+      if (town && !dark() && a.x<3150 && a.x>2030 && !wet() && random()<.095){
         const spot=pick(places.filter(p=>['mill','market','watch'].includes(p.kind)));
         if(spot && visit(a,spot))return;
       }
@@ -879,7 +1428,7 @@
       const social = 0.13 + m.trust/800 + m.play/800 + (a.trait === '亲人' ? 0.13 : 0);
       if (random() < social) {
         const friend = weighted(actors,b => {
-          if (b === a || mind(b).partner!=null || b.state === 'sleep' || dist(a,b)<100 || mind(a).met[b.id]>clock) return 0;
+          if (b === a || b.journey || mind(b).partner!=null || b.state === 'sleep' || dist(a,b)<100 || mind(a).met[b.id]>clock) return 0;
           const familiarity = m.bonds[b.id] || 0;
           const curiosity = human(b) ? m.trust/5 + (a.trait === '亲人' ? 15 : 0) : 0;
           return (familiarity + curiosity) / (1 + (dist(a,b)/600)**2);
@@ -920,20 +1469,12 @@
     function enjoy(a,p) {
       const m = mind(a);
       // The reserved standing point can be on the far side of the prop.
-      a.dir = p.kind==='ferry' && a!==lang ? 1 : Math.sign((p.baseX ?? p.x) - a.x) || a.dir;
+      a.dir = p.kind==='ferry' && a!==lang ? (town?1:-1) : Math.sign((p.baseX ?? p.x) - a.x) || a.dir;
       const [state,animalAction,humanAction,item] = objectActions[p.kind] || objectActions.rest;
       m.lastPlace = p.id;
       like(a,p,2);
       if (p.kind === 'food'||p.kind==='market') m.hunger = 0;
-      if(farm && !offline && !wet() && p.plot && human(a) && (a.id==='farmer'||a.id==='gardener')){
-        const b=farm.find(p.plot);
-        if(b && farm.water(b)){
-          hold(a,'idle','给'+b.name+'浇水',9);
-          say(a,'多喝点水呀');
-          record(a.name+'给'+b.name+'浇了水，叶子上挂着一串水珠。',a);
-          effect('spark',b);return;
-        }
-      }
+      if(farm && a===worker && (p.plot||p.kind==='tend') && startRound(a,farm.find(p.plot)))return;
       if(farm && !offline && p.kind==='market' && !human(a)){
         const vegetable=farm.serve();
         if(vegetable){
@@ -945,11 +1486,30 @@
           return;
         }
       }
-      if(a.home && homeTime(a)){goHome(a);return;}
+      if(wantsHome(a)){goHome(a);return;}
+      if(p===pier){castLine(a,m);return;}
+      if(p===telescope&&observation?.actor===a&&m.goal?.eyepiece){atScope(a,m);return;}
+      if(isSeat(p)){sitDown(a,p,m);return;}
       const duty = job(a);
-      if (duty && duty.p===p) {
-        hold(a,duty.period===3?'sleep':'idle',duty.line,duty.period===3?range(65,130):range(18,32));
-        if (duty.period!==3 && random()<.35 &&
+      const scene=local?.enjoy(a,p,weather,m,random,duty?.p===p?duty:null,clock);
+      if(scene){
+        if(scene.seat && actors.some(b=>b!==a && b.activity===scene.pose)){
+          hold(a,'idle','在旁边陪着朋友',range(6,12));
+          return;
+        }
+        hold(a,scene.state||'idle',scene.action,scene.duration||range(9,17));
+        a.activity=scene.pose||p.kind;
+        m.dwell=m.wait;
+        if(scene.food)m.hunger=0;
+        if(scene.line && (m.playerAction||random()<.45))say(a,scene.line);
+        if(scene.gift)m.keepsake={item:scene.gift,place:p.id};
+        if(scene.memory){m.memory=scene.memory;record(a.name+scene.memory,a);}
+        if(scene.effect)effect(scene.effect,a);
+        return;
+      }
+      if (duty?.line && duty.p===p) {
+        hold(a,'idle',duty.line,range(18,32));
+        if (random()<.35 &&
             actors.some(b=>b!==a && b.state!=='sleep' && b.state!=='chat' && dist(a,b)<125 && nav.clear(a,b))) {
           say(a,['早呀','嗨','路上慢点'][duty.period]);
         }
@@ -965,8 +1525,7 @@
         m.dayNap=!night;
       } else {
         const action = wet() && p.kind === 'rest' ? '听着雨声歇脚' :
-          a===lang && p===shade ? '在阳伞下歇脚' : human(a) ? humanAction :
-          p.type === 'bench' && a.species !== 'duck' ? '捧杯热茶歇一会儿' : animalAction;
+          human(a) ? humanAction : animalAction;
         const seaside=beachPlace(p);
         hold(a,human(a) ? 'idle' : state,action,range(6,seaside ? 11 : 14));
         if (seaside && p.kind!=='shell') effect(p.kind==='ferry'?'note':'spark',a);
@@ -1035,10 +1594,27 @@
     function arrive(a) {
       const m = mind(a), g = m.goal;
       m.opening = 0;
+      if(g.departure && a.journey){
+        hold(a,'idle','在站台等候',3600);
+        a.journey='wait';
+        a.action=g.departure==='bay-ferry'||g.departure==='shell-port'?'在栈桥等船':'在站台等车';
+        return;
+      }
       if(g.home && a.home){
         if(!homeTime(a))hold(a,'idle','推开家门',1);
         else if(atDoor(a))sleepAtHome(a);
         else goHome(a);
+        return;
+      }
+      if(g.rack){
+        if(a===worker && atRack(a) && (g.rack==='take'?orders[0]?.water:a.watering))handleCan(a,g.rack);
+        else hold(a,'idle','看看工具架',1);
+        return;
+      }
+      if(g.water){
+        const b=farm?.find(g.water);
+        if(a===worker && a.watering && b && orders[0]?.water && orders[0].plot===b.id && canPour(a,b))handleCan(a,'pour',b);
+        else hold(a,'idle','看看菜地',1);
         return;
       }
       if(g.harvest){
@@ -1065,6 +1641,12 @@
         return;
       }
       const place = placeById.get(g.place);
+      if(pool && place===pool){
+        if(weather.kind==='storm'){hold(a,'idle','等雷雨过去',.5);return;}
+        if(!g.bathSide||dist(a,bathFoot(a,g.bathSide))>1||actors.some(b=>b!==a&&bathSide(b)===g.bathSide)){
+          queueBath(a);return;
+        }
+      }
       if (place) { enjoy(a,place); return; }
       if (g.revisit) {
         const spot=m.spot;
@@ -1102,7 +1684,7 @@
         if(path && lengthFrom(a,path)+115<lengthFrom(a,m.route))m.route=path;
       }
       let start=a, horizon=110, conflict=false;
-      const neighbours=actors.filter(b=>a!==b && Math.abs(b.x-a.x)<270 && Math.abs(b.y-a.y)<210);
+      const neighbours=actors.filter(b=>a!==b && b.journey!=='ride' && Math.abs(b.x-a.x)<270 && Math.abs(b.y-a.y)<210);
       if (!neighbours.length) return;
       for (const p of m.route) {
         const d=dist(start,p),end=d<=horizon?p:mix(start,p,horizon/d);
@@ -1117,13 +1699,14 @@
       const goal=m.goal, place=goal.place && placeById.get(goal.place);
       const waiting=clock-(blockedAt.get(a)??clock);
       const taken=neighbours.some(b=>(!b.moving || waiting>750) && gapSq(b,goal)<clearance**2);
-      if(!place && !goal.harvest && !goal.rendezvous && (taken || (waiting>1400 && !goal.command))){
+      if(!place && !goal.harvest && !goal.water && !goal.rack && !goal.rendezvous && !goal.departure && (taken || (waiting>1400 && !goal.command))){
         const free=p=>vacant(a,p) && neighbours.every(b=>gapSq(p,b)>=clearance**2);
         const spot=nearbySpot(a,goal,free);
-        if(spot){
+        const path=spot && nav.path(a,spot);
+        if(path){
           Object.assign(goal,spot);
           if(a.target)Object.assign(a.target,spot);
-          m.route=nav.path(a,goal);
+          m.route=path;
         }
       }
       // A walker crossing the destination is transient. Keep it in the
@@ -1133,7 +1716,19 @@
       const length=route?lengthFrom(a,route):Infinity;
       // When the far side of a busy food basket closes off, take a free
       // spot on this side instead of circling the entire group.
-      if(place && dist(a,place)<270 && (taken || waiting>900 || length>dist(a,place)+135)){
+      if(goal.departure && dist(a,goal)<169 && waiting>1100){
+        const spot=nearbySpot(a,goal,p=>vacant(a,p) && nav.clear(a,p) && freeStep(a,p),174);
+        if(spot){Object.assign(goal,spot);m.route=[spot];return;}
+      }
+      if(goal.bathSide && waiting>2300 && taken && visitBath(a,-goal.bathSide))return;
+      if(goal.eyepiece && waiting>3200 && taken){
+        hold(a,'idle','在旁边让一让',1.8);return;
+      }
+      if(place && place===pier && waiting>3200 && taken){
+        hold(a,'idle','在岸边让一让',1.8);return;
+      }
+      if(goal.slot!=null && taken && waiting>1600 && place?.type==='bench' && visitSeat(a,place,-goal.slot))return;
+      if(place && place!==pier && !goal.eyepiece && goal.slot==null && !goal.bathSide && dist(a,place)<270 && (taken || waiting>900 || length>dist(a,place)+135)){
         const spot=nearbySpot(a,place,p=>vacant(a,p) && nav.clear(a,p) && freeStep(a,p),146);
         if(spot){ Object.assign(goal,spot);m.route=[spot];return; }
       }
@@ -1158,7 +1753,7 @@
     function freeStep(a,to) {
       const partner=mind(a).partner;
       for (const b of actors) {
-        if (a===b)continue;
+        if (a===b || b.journey==='ride')continue;
         if (cutsAcross(a,to,b,b.id===partner?58:clearance))return false;
       }
       return true;
@@ -1176,6 +1771,7 @@
         a.x=to.x; a.y=to.y;
       } else {
         a.x=p.x; a.y=p.y; a.moving=false; m.stepAside=null; m.velocity=0;
+        if(p.face)a.dir=p.face;
       }
     }
     function update(a,dt) {
@@ -1184,14 +1780,31 @@
       if (m.stepAside || (m.meeting && stateById.get(m.meeting.other)?.stepAside)) return;
       if (m.speech>0 && (m.speech -= dt)<=0) { m.speech = 0; a.bubble = ''; }
       if (m.waiting) return;
-      if (a.home && homeTime(a) && a.state!=='chat') {
+      // Don't start a connection, night walk or crop errand before both
+      // feet have reached the reserved place on the pier.
+      if(onGangway(a))return;
+      if(a.journey && a.journey!=='walk')return;
+      if(pool && (a.activity==='bath'||a.activity==='bath-wait')){bathing(a,m,dt);return;}
+      if(a.seat && (seatClosed(placeById.get(a.seat.place))||wantsHome(a)))standUp(a,m);
+      if(m.goal?.slot!=null && seatClosed(placeById.get(m.goal.place))){
+        hold(a,'idle','看了看天色',.9);return;
+      }
+      // Keep the stance only for a live view. Saves contain a finite pause.
+      if(observation?.open&&observation.actor===a)return;
+      const angling=a.activity==='fishing';
+      if(angling&&(wet()||wantsHome(a)))windUp(a,m);
+      if (!angling && !a.seat && !a.journey && !a.watering && wantsHome(a) && a.state!=='chat') {
         if (a.state==='sleep' && atDoor(a)) return;
         if(!m.goal?.home && !(m.homeRetry>clock)){goHome(a);return;}
       }
-      if (a===worker && orders.length && !homeTime(a) && a.state!=='chat' && workField(a,m,dt))return;
+      if(pier&&(onPier(a)||headingToPier(a))&&((wet()&&!angling)||onPier(a)&&dist(a,pier)>4)){
+        hold(a,'idle',wet()?'等雨停一停':'看了看水面',1.25);say(a,'',0);return;
+      }
+      if (working(a) && (!homeTime(a)||a.watering) && a.state!=='chat' && workField(a,m,dt))return;
       if (!a.moving) {
         const before = m.wait;
         m.wait -= dt;
+        if(a.activity==='fishing')fishingStep(a,m,before);
         if(a.reaction)syncReaction(a,a.reaction.kind,m.wait);
         if (a.state==='chat' && m.meeting?.reply) {
           const {duration,item,reply}=m.meeting;
@@ -1303,7 +1916,7 @@
       const ma = mind(a), mb = mind(b);
       const type = !human(a) ? 'animals' : human(b) ? 'humans' : 'mixed';
       const midpoint = {x:(a.x+b.x)/2,y:(a.y+b.y)/2};
-      const [lineA,lineB,poseA,poseB,story] = pick(encounters[type]) ||
+      const [lineA,lineB,poseA,poseB,story] = local?.chat(a,b,weather,random) || pick(encounters[type]) ||
         (type==='animals' ? onTheTrail(midpoint) : smallTalk());
       const fondness = ma.bonds[b.id] || 0;
       const present = ma.keepsake || mb.keepsake;
@@ -1329,6 +1942,7 @@
         mind(giver).memory = '把'+present.item+'送给了'+receiver.name+'。';
         mind(receiver).memory = '收到了'+giver.name+'送的'+present.item+'。';
         like(receiver,foundAt,21);
+        local?.gift(giver,receiver,present);
         exchange(giver,receiver,'这个给你','谢谢呀');
         giver.action = '送出小礼物'; receiver.action = '收下心意';
         record(giver.name+mind(giver).memory+(foundAt ? '从此，'+receiver.name+'也喜欢去'+foundAt.name+'。' : ''),giver,receiver);
@@ -1351,8 +1965,8 @@
       effect(remember ? 'heart' : 'note',midpoint);
     }
     function social() {
-      const available = a => !(a===worker && orders.length) && !(a.home && homeTime(a)) && a.state !== 'sleep' && a.state !== 'chat' && !a.target &&
-        !mind(a).playerAction && !mind(a).opening && mind(a).until<=clock && !reserved(a);
+      const available = a => !a.seat && mind(a).goal?.slot==null && !onPier(a) && !headingToPier(a) && a.activity!=='bath' && a.activity!=='bath-wait' && !a.journey && !working(a) && !wantsHome(a) && a.state !== 'sleep' && a.state !== 'chat' && !a.target &&
+        !mind(a).playerAction && !mind(a).opening && mind(a).until<=clock && !reserved(a) && !onGangway(a);
       for (let i=0; i<actors.length; i++) {
         const a = actors[i];
         if (!available(a)) continue;
@@ -1439,6 +2053,7 @@
     function tick(dt,nowMs = Date.now(),conditions) {
       const end = finite(+nowMs,clock);
       if (conditions) weather = conditions;
+      reconcileWater();
       releaseBusyPairs(end);
       // In older saves a person could still be walking to a dropped snack.
       if(firstTick && prior)for(const a of actors){
@@ -1450,17 +2065,15 @@
       // not have to wait out a previous night's 130-second rest timer.
       const wakeAnimals=!animalNight(end);
       for(const a of actors){
-        if(!a.home)continue;
-        const wakePeople=!homeTime(a,end);
-        const m=mind(a);
-        // Old saves can contain sleeping pedestrians at benches or in lanes.
-        if(!wakePeople && a.state==='sleep'){
-          if(!atDoor(a))goHome(a);
-          // An old nap spot may already fall within the new doorstep.
-          // Replace the street action and speech when moving it indoors.
-          else if(firstTick)sleepAtHome(a);
-        }
-        if(wakePeople && m.goal?.home)hold(a,'idle','看了看天色',1.2);
+        if(!human(a)||a.journey)continue;
+        const m=mind(a),due=wantsHome(a,end);
+        // Rebuild a stale night walk from the saved feet, including a save
+        // at a former host's door. Never jump to the destination on load.
+        if((a.state==='sleep' && !atDoor(a)) || (m.goal?.home && away(a))){
+          if(due)goHome(a);
+          else leave(a);
+        }else if(!due && m.goal?.home)hold(a,'idle','看了看天色',1.2);
+        else if(firstTick && due && a.state==='sleep')sleepAtHome(a);
       }
       for (const a of actors) {
         if (a.state!=='sleep') continue;
@@ -1483,7 +2096,7 @@
       if (!a) return '先选一位主角吧';
       if (!['pet','snack','ball','call'].includes(kind)) return '暂时还不会这个动作';
       if (firstTick && last<clock) tick(0,clock,weather);
-      const busy=unavailable(a);
+      const busy=actionBlocked(a);
       if(busy)return busy;
       const m = mind(a);
       if (kind==='snack' && human(a)) {
@@ -1520,7 +2133,7 @@
       const a = byId.get(id);
       if (!a) return {memory:'',friends:[],favorite:''};
       const m = mind(a);
-      const friends = actors.filter(b => m.bonds[b.id]>0).map(b => ({id:b.id,score:m.bonds[b.id]}))
+      const friends = Object.entries(m.bonds).filter(([,score])=>score>0).map(([id,score])=>({id,score}))
         .sort((a,b) => b.score-a.score);
       let favorite = '', best = 0;
       for (const p of places) {
@@ -1533,9 +2146,9 @@
         const {route,...brain} = mind(a);
         if(a===lang)brain.ball=a.ball;
         const {id,x,y,speed,dir,state,action,bubble} = a;
-        return {id,x,y,speed,dir,state,action,bubble,brain,reaction:a.reaction?.kind,harvest:a.harvest||undefined};
+        return {id,x,y,speed,dir,state,action,bubble,brain,waitingAtStop:a.journey==='wait'||undefined,activity:a.activity,seat:a.seat,reaction:a.reaction?.kind,harvest:a.harvest||undefined,watering:a.watering};
       });
-      return copy({v:1,at:last,seed:seed>>>0,nextSocial,residents,journal,orders});
+      return copy({v:1,at:last,seed:seed>>>0,nextSocial,residents,journal,orders,nextRound,harvestBy:worker&&working(worker)?worker.id:undefined});
     }
     function addFlower(p, restored=false) {
       if (placeById.has(p.id)) return;
@@ -1543,13 +2156,30 @@
       if (restored) return;
       for(const a of actors) if(dist(a,p)<340) like(a,p,25);
     }
-    function approach(id,placeId) {
+    function approach(id,placeId,side=0) {
       const a=byId.get(id),p=placeById.get(placeId);
-      if(!a||!p||unavailable(a)||!visit(a,p,0,true))return false;
+      if(!a||!p)return false;
+      if(p===telescope){
+        const action=scopeAction(a);
+        if(action.blocked)return false;
+        if(action.cancel){endScope();return true;}
+      }
+      const seat=seatAction(a,p);
+      if(seat?.exit){standUp(a,mind(a));return true;}
+      if(seat?.cancel){hold(a,'idle','停下脚步',1.5);say(a,'',0);return true;}
+      if(seat?.blocked)return false;
+      if(p===pier&&(onPier(a)||headingToPier(a))){
+        windUp(a,mind(a));return true;
+      }
+      if(p===pool){
+        if(a.activity==='bath'){finishBath(a);return true;}
+        if(a.activity==='bath-wait'||mind(a).goal?.place===p.id)return true;
+      }
+      if(unavailable(a)||!visit(a,p,seat?Math.sign(side):0,true))return false;
       const m=mind(a);
       if (m.partner!==null || m.meeting) leave(a,true);
       m.opening=0;m.plan=null;m.playerAction=true;like(a,p,8);
-      say(a,'去看看',2);effect('spark',p);return true;
+      say(a,p===pier||p===telescope||seat?'':p===pool?'去泡一会儿':'去看看',2);effect('spark',p);return true;
     }
     function meeting(a) {
       if (a.state !== 'chat') return null;
@@ -1559,7 +2189,153 @@
       if (!b || b.state !== 'chat' || mind(b).meeting?.other !== a.id) return null;
       return {partner:b,item:e.item,partnerChars:e.partnerChars,phase:clamp(1-m.wait/e.duration,0,1)};
     }
-    return {actors,tick,act,unavailable,journal,inspect,serialize,addFlower,approach,meeting,invite,invited,requestHarvest,harvestPending,harvester,harvestStatus};
+    // A passenger walks to the platform with the same navigator as a
+    // regular stroll. Transfer the actual actor and their mind together,
+    // only after a free landing point has been found at the other end.
+    function platformSpace(stop,free,count) {
+      const origin=nav.nearest(stop.x,stop.y);
+      // A ground-space gap in depth is much smaller on screen than a gap
+      // along the platform. Keep the companions side by side if possible.
+      const side=stop.x<1800?1:-1;
+      const berth=count===1?[0,88*side,-88*side]:[-44,44,0];
+      const spaces=stop.berthY?[...berth,131*side,-131*side,214*side,-214*side]:[0,94*side,-94*side,178*side,-178*side];
+      for(const dx of spaces){
+        const p={x:origin.x+dx,y:origin.y};
+        if(nav.inside(p.x,p.y)&&free(p)&&nav.clear(origin,p))return p;
+      }
+      return nearbySpot(origin,origin,free,210);
+    }
+    function travel(id,stop,mode='walk',confirmed=false,count=1){
+      const a=byId.get(id);
+      if(!a || (!confirmed && !a.journey && unavailable(a)))return false;
+      if(a===worker && !['farmer','gardener'].some(k=>k!==id && byId.has(k)&&!byId.get(k).journey))return false;
+      const m=mind(a);
+      if(mode==='walk'){
+        const free=p=>vacant(a,p) && actors.every(b=>b===a || b.journey==='ride' || gapSq(p,b)>=clearance**2);
+        const dest=platformSpace(stop,free,count);
+        const path=dest && nav.path(a,dest);
+        if(!path)return false;
+        leave(a);
+        depart(a,dest,path,{departure:stop.point},'前往'+stop.name);
+      }else{
+        leave(a);
+        hold(a,'idle',mode==='ride'?'在旅途中':'在'+stop.name+'等候',3600);
+      }
+      a.journey=mode;
+      m.opening=0;m.playerAction=true;m.plan=null;m.waiting=false;
+      refreshStaff();
+      return true;
+    }
+    function cancelTravel(id){
+      const a=byId.get(id);
+      if(!a?.journey)return;
+      delete a.journey;
+      leave(a);
+      refreshStaff();
+    }
+    // A return party walks aside as the incoming boat approaches. Use
+    // ordinary foot collision checks, including for an interrupted arrival.
+    function clearGangway(stop){
+      for(const a of actors){
+        if(a.journey!=='wait'||Math.abs(a.x-stop.x)>88||Math.abs(a.y-stop.y)>60)continue;
+        const m=mind(a);
+        if(m.stepAside)continue;
+        const right=a.x>stop.x;
+        for(const i of right?[1,0]:[0,1]){
+          const p={x:stop.x+stop.queue[i],y:stop.y-17,face:i?-1:1};
+          if(!nav.inside(p.x,p.y)||!nav.clear(a,p)||!vacant(a,p)||!freeStep(a,p))continue;
+          m.stepAside=p;
+          a.moving=true;
+          break;
+        }
+      }
+    }
+    function landings(stop,count){
+      const seats=[];
+      const free=p=>actors.every(a=>a.journey==='ride' || gapSq(a,p)>clearance**2 && gapSq(mind(a).goal||a,p)>clearance**2) &&
+        seats.every(s=>gapSq(s,p)>clearance**2);
+      // Leave space behind the arrivals for the next party to approach.
+      if(stop.queue&&actors.some(a=>a.journey==='wait'&&gapSq(a,stop)<180**2)){
+        const exit=(count===1?[0]:[-40,40]).map(dx=>({x:stop.x+stop.exitX+dx,y:stop.y+48}));
+        if(exit.every(p=>nav.inside(p.x,p.y)&&nav.clear(stop,p)&&free(p)))return exit;
+      }
+      for(let i=0;i<count;i++){
+        const q=platformSpace(stop,free,count);
+        if(!q)return null;
+        seats.push(q);
+      }
+      return seats;
+    }
+    function resumeTravel(id,stop,stage){
+      const a=byId.get(id);
+      if(!a)return false;
+      // A shared ticket is still walking while the first passenger is
+      // already waiting. Keep that passenger on their chosen mark on load.
+      if(stage==='walk' && previous.get(id)?.waitingAtStop)stage='wait';
+      if(stage==='walk' && mind(a).goal?.departure){
+        a.journey=stage;
+        refreshStaff();return true;
+      }
+      return travel(id,stop,stage,true);
+    }
+    function reconsiderWeather(){
+      for(const a of actors)if(!a.journey && !a.moving && !a.seat && a.activity && a.activity!=='fishing' && a.activity!=='observing' && a.activity!=='bath' && a.activity!=='bath-wait' && a.state!=='chat'){
+        hold(a,'idle','看了看天色',.7);
+        say(a,'',0);
+      }
+    }
+    function embark(id){
+      const a=byId.get(id);
+      if(!a?.journey)return;
+      leave(a);
+      const m=mind(a);
+      actors.splice(actors.indexOf(a),1);
+      byId.delete(id);stateById.delete(id);
+      delete a.journey;
+      refreshStaff();
+      return {a,m};
+    }
+    function receive({a,m},position,entry){
+      a.x=position.x;a.y=position.y;
+      m.spot=null;m.lastPlace=null;m.nextKick=clock+12000;m.plan=null;m.meeting=null;
+      actors.push(a);byId.set(a.id,a);stateById.set(a.id,m);
+      hold(a,'idle',entry,3.5);
+      m.until=clock+6000;m.playerAction=false;
+      refreshStaff();
+    }
+    // Updated at discrete tide contours, with the dry side rounded inwards.
+    // Replan a walk before any submerged corner can be used. On a large
+    // clock jump settle feet on the nearest exposed sand, never offshore.
+    function changeGround(next){
+      nav=walkingMap(next,bounds);
+      for(const a of actors){
+        const m=mind(a);
+        if(!nav.inside(a.x,a.y)){
+          const dry=nav.nearest(a.x,a.y);
+          const fits=p=>actors.every(b=>a===b || gapSq(p,b)>=clearance**2);
+          const safe=fits(dry)?dry:nearbySpot(a,dry,fits,210)||dry;
+          Object.assign(a,safe);
+          if(m.meeting || m.partner!=null)leave(a);
+        }
+        if(m.stepAside && (!nav.inside(m.stepAside.x,m.stepAside.y)||!nav.clear(a,m.stepAside))){
+          m.stepAside=null;a.moving=false;m.velocity=0;
+        }
+        if(!m.goal)continue;
+        const g=m.goal;
+        Object.assign(g,nav.nearest(g.x,g.y));
+        const route=nav.path(a,g);
+        if(!route){leave(a);continue;}
+        m.route=route;
+        if(a.target)Object.assign(a.target,{x:g.x,y:g.y});
+      }
+    }
+    for(const [a,place] of movedVisits){
+      if(!visit(a,place,0,mind(a).playerAction))leave(a);
+    }
+    return {actors,tick,act,actionBlocked,unavailable,wantsHome,seatAction,pierAction,fishing,journal,travel,cancelTravel,resumeTravel,clearGangway,landings,embark,receive,changeGround,reconsiderWeather,
+      get observation(){return observation;},scopeAction,enterScope,endScope,
+      activityAge:a=>a.activity&&Number.isFinite(mind(a).dwell)?Math.max(0,mind(a).dwell-mind(a).wait):undefined,
+      remaining:a=>mind(a).wait,ground:()=>nav,inspect,serialize,addFlower,approach,meeting,invite,invited,requestHarvest,requestWater,dryBed,harvestPending,harvester,fieldStatus,fieldWorker:()=>worker};
   }
   window.TownLife = {create};
 })();

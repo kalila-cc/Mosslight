@@ -1,3 +1,4 @@
+import {ropeHand} from './sitting.js'
 import {pen,clamp} from '../render/pen.js'
 
 const ink='#60402f',skin='#ffebd4',milk='#fff4d9',sock='#fff',stripe='#ee9254'
@@ -65,35 +66,61 @@ export function runnerArm(c,arm,view,border,style){
  const long=style.season==='winter'||style.season==='autumn'
  const far=e.z<-6&&w.z<0,tone=border?ink:far?style.shade:style.coat
  const flesh=border?ink:far?'#f6d6b8':skin
- const angle=Math.atan2(s.x-e.x,e.y-s.y)
- const l=clamp(Math.hypot(e.x-s.x,e.y-s.y),7.5,16.8)
+ const reach=arm.grasp||0,lift=reach||arm.raglan||0
+ const open=arm.open||0
  const fore=new Path2D()
- fore.moveTo(s.x,s.y)
- fore.lineTo((s.x+e.x)*.5,(s.y+e.y)*.5)
- fore.quadraticCurveTo(e.x,e.y,(e.x+w.x)*.5,(e.y+w.y)*.5)
- fore.lineTo(w.x,w.y)
- if(hand)fore.lineTo(hand.x,hand.y)
+ // A raised sleeve shares its outline with the torso. Begin at the elbow.
+ const bend=arm.raglan?.24:.5-.26*reach
+ if(!arm.raglan)fore.moveTo(s.x,s.y)
+ fore.lineTo(e.x+(s.x-e.x)*bend,e.y+(s.y-e.y)*bend)
+ fore.quadraticCurveTo(e.x,e.y,e.x+(w.x-e.x)*bend,e.y+(w.y-e.y)*bend)
+ // The sleeve, elbow and wrist have separate widths. Keep the grip
+ // anchored to the rope as the bent arm narrows towards the palm.
+ const width=long?13-3.64*lift:10.8-3.58*lift
+ const edge=3.5-.44*lift
+ let taper
+ if(reach){
+  const x=w.x-e.x,y=w.y-e.y,n=Math.max(.01,Math.hypot(x,y))
+  const dx=-y/n,dy=x/n,r=width/2,end=r-.64*reach
+  taper=new Path2D()
+  for(const d of [1,-1]){
+   const a=[e.x+x*bend+d*r*dx,e.y+y*bend+d*r*dy]
+   const b=[w.x+d*end*dx,w.y+d*end*dy]
+   if(d>0){taper.moveTo(...a);taper.lineTo(...b)}
+   else{taper.lineTo(...b);taper.lineTo(...a)}
+  }
+  taper.closePath()
+ }else{
+  fore.lineTo(w.x,w.y)
+  if(hand)fore.lineTo(hand.x+(w.x-hand.x)*.48*open,hand.y+(w.y-hand.y)*.48*open)
+ }
  c.lineCap='round'
- c.strokeStyle=ink;c.lineWidth=(long?13:10.8)+3.5;c.stroke(fore)
- c.strokeStyle=long?tone:flesh;c.lineWidth=long?13:10.8;c.stroke(fore)
+ c.strokeStyle=ink;c.lineWidth=width+edge;c.stroke(fore)
+ if(taper){c.lineWidth=edge;c.stroke(taper)}
+ c.strokeStyle=long?tone:flesh;c.lineWidth=width;c.stroke(fore)
+ if(taper){c.fillStyle=c.strokeStyle;c.fill(taper)}
  if(hand){
-  at(hand.x,hand.y,()=>{
+  if(reach)ropeHand(c,arm,border,1-.21*reach)
+  else at(hand.x,hand.y,()=>{
    path('M-5.4 -2 Q-6.4 5 -1.1 5.9 Q6 6.4 5.45 -2',flesh,ink,1.76)
-   if(!border){
-    const facing=clamp(.65+.55*view.front+.02*hand.z)
+   if(!border&&open<1){
+    const facing=clamp(.65+.55*view.front+.02*hand.z)*(1-open)
     const thumb=-(d*view.front+.65*view.dx)
     at(0,0,()=>{
      path('M-4.3 -4 Q-8.5 -2 -5.9 1.1 Q-5 2 -3.75 1',flesh,ink,1.28)
      line('M-4.8 -2 Q-3.1 -1 -3.7 .3','#dcaa83',.94)
     },-thumb*facing,0,facing)
    }
-  },1,arm.angle)
-  if(long)at(w.x,w.y,()=>path('M-6.5 -4 Q0 -3.1 6.5 -4 L6 0 Q0 2 -6 0Z',border?ink:milk,ink,1.4),1,arm.angle)
+  },1-.23*open,arm.angle)
+  if(long)at(w.x,w.y,()=>path('M-6.5 -4 Q0 -3.1 6.5 -4 L6 0 Q0 2 -6 0Z',border?ink:milk,ink,1.4),1-.27*lift,arm.angle,1)
  }
+ if(arm.raglan)return
+ const angle=Math.atan2(s.x-e.x,e.y-s.y)
+ const l=clamp(Math.hypot(e.x-s.x,e.y-s.y)*(1-.285*reach),7.5,16.8)
  at(s.x,s.y,()=>{
   path(`M-7 1 C-8 -9 7 -9 7 1 L7.65 ${l-.8} Q0 ${l+1.6} -7.65 ${l-.8}Z`,tone,ink,1.77)
   if(!border){
    for(const y of [l-6.2,l-2.85])line(`M-6.3 ${y} Q0 ${y+1.5} 6.3 ${y}`,milk,1.93)
   }
- },1,angle)
+ },1-(long?.16:.215)*reach,angle,1)
 }

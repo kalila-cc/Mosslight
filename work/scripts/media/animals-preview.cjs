@@ -28,10 +28,10 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 button[aria-pressed=true],#play,#play:hover{background:#39685a;border-color:#39685a;color:#fff}
 button[aria-pressed=true]:hover,#play:hover{background:#305648}
 button:disabled,input:disabled{opacity:.48;cursor:default}
-#cast{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
-#cast button{padding:5px 0 9px;display:grid;place-items:center;align-content:center;gap:3px;font-size:14px;border-radius:18px}
+#cast{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#cast button{padding:3px 0 6px;display:grid;place-items:center;align-content:center;gap:3px;font-size:14px;border-radius:18px}
 #cast button[aria-pressed=true]{background:#e1edda;color:#2d584b;box-shadow:inset 0 0 0 1px #39685a;font-weight:bold}
-#cast canvas{width:100%;max-width:90px}
+#cast canvas{width:100%;max-width:73px}
 figure{margin:0;position:relative;border-radius:24px;overflow:hidden;background:#eef2d8}
 #scene{display:block;width:100%;touch-action:pan-y;cursor:grab}
 #scene:active{cursor:grabbing}

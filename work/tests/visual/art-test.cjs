@@ -4,7 +4,8 @@ const assert=require('node:assert/strict')
 const {chromium}=require('playwright-core'),{buildSync}=require('esbuild'),fs=require('fs')
 const code=buildSync({stdin:{contents:`
  import {createWorld,speechOutline} from './src/render/world.js'
- import {people,scenery,areas,lights} from './src/simulation/data.js'
+ import {scenery,areas,lights} from './src/simulation/data.js'
+ import {residents as people} from './src/regions/network.js'
  import {signRoutes} from './src/scenery/wayside.js'
  import {ground} from './src/scenery/ground.js'
  import {sprite} from './src/scenery/scenery.js'
@@ -13,6 +14,9 @@ const code=buildSync({stdin:{contents:`
  import {runnerArm,runnerLeg} from './src/actors/langKit.js'
  import {uniform} from './src/actors/residentUniform.js'
  import {residentHead} from './src/actors/residentHead.js'
+ import {spring} from './src/regions/geography.js'
+ import {bathPose} from './src/regions/art/rest.js'
+ import {bather} from './src/actors/bather.js'
  import {residentRig} from './src/actors/residentRig.js'
  import {stridePose} from './src/actors/stride.js'
  import {trackSteps} from './src/actors/motion.js'
@@ -162,6 +166,37 @@ const code=buildSync({stdin:{contents:`
    }
    return failures
  }
+ // Read the actual coral hem, independently of the curve used to draw it.
+ // Every exposed column needs hair or skin under it, including both temples.
+ window.chefWrap=()=>{
+  const canvas=document.createElement('canvas'),k=3
+  const w=canvas.width=112*k,h=canvas.height=76*k
+  const c=canvas.getContext('2d',{willReadFrequently:true})
+  const a={...people.find(p=>p.id==='chef'),state:'walk',moving:true,action:''}
+  const errors=[]
+  for(let yaw=-180;yaw<=180;yaw++){
+   const r=yaw*Math.PI/180
+   const stride={dx:Math.sin(r),dy:Math.cos(r),facing:yaw<0?-1:1}
+   const pose=residentRig(a,2,0,{stride},null)
+   c.setTransform(k,0,0,k,w/2,65*k)
+   c.clearRect(-56,-65,112,76)
+   residentHead(c,pose,false,false,false)
+   const data=c.getImageData(0,0,w,h).data
+   let count=0,exposed=0
+   for(let x=0;x<w;x++){
+    let edge=0
+    for(let y=0;y<h;y++){
+     const i=4*(y*w+x)
+     if(data[i]===246&&data[i+1]===146&&data[i+2]===101)edge=i
+    }
+    if(!edge)continue
+    count++
+    for(let d=k;d<=6*k;d++)if(data[edge+4*d*w+3]<240){exposed++;break}
+   }
+   if(count<32*k||exposed)errors.push({yaw,count,exposed})
+  }
+  return errors.slice(0,8)
+ }
  // Inspect the isolated head at each degree. A gold pin on the temple
  // must be surrounded by hair. The clip must survive the full profile
  // without touching the skin or protruding beyond the silhouette.
@@ -203,6 +238,39 @@ const code=buildSync({stdin:{contents:`
    frames++
   }
   return {frames,visible,failures:errors.length,examples:errors.slice(0,6)}
+ }
+ // The bun must stay solid as it crosses the scalp. The ranger's leaf
+ // travels around the hatband and is hidden by the crown on the far side.
+ window.headDetails=()=>{
+  const ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true})
+  const k=2,w=ctx.canvas.width=100*k,h=ctx.canvas.height=82*k,errors=[]
+  let frames=0
+  for(const id of ['herbal','ranger'])for(let yaw=-180;yaw<=180;yaw+=2){
+   const r=yaw*Math.PI/180,dir=yaw<0?-1:1
+   const a={...people.find(p=>p.id===id),dir,state:'walk',moving:true,action:''}
+   const pose=residentRig(a,2,0,{stride:{dx:Math.sin(r),dy:Math.cos(r),facing:dir}},null)
+   ctx.clearRect(0,0,w,h)
+   ctx.save();ctx.scale(k,k);ctx.translate(50,70)
+   residentHead(ctx,pose,false,false,false)
+   ctx.restore()
+   if(id==='herbal'){
+    const x=Math.round((50-24*Math.sin(r))*k),y=Math.round((31-3.5*Math.cos(r))*k)
+    const core=ctx.getImageData(x-6*k,y-6*k,12*k,12*k).data
+    if(core.some((b,i)=>i%4===3&&b<245))errors.push([id,yaw,'transparent bun'])
+   }else{
+    const data=ctx.getImageData(0,0,w,38*k).data
+    let count=0,x=0
+    for(let i=0;i<data.length;i+=4){
+     if(data[i]!==200||data[i+1]!==214||data[i+2]!==136)continue
+     count++;x+=(i/4)%w
+    }
+    const a=r+.81
+    if(Math.cos(a)>.6&&(count<12||Math.abs(x/count/k-50-25*Math.sin(a))>6)||
+       Math.cos(a)<-.88&&count>0)errors.push([id,yaw,'hat leaf',count])
+   }
+   frames++
+  }
+  return {frames,failures:errors.length,examples:errors.slice(0,6)}
  }
  // Only Lang is scaled after the human rig is posed. Undo that final
  // transform for pixel probes, preserving every adult's coordinates.
@@ -357,7 +425,8 @@ const code=buildSync({stdin:{contents:`
     // Follow the light folded collar, not just its attachment point.
     // The low front must travel with the bib, then lift behind the neck.
     if(!held){
-     const colour={post:0xfff4df,artist:0xfff4df,fisher:0xeea087,book:0xffedb6}[seed.id]??0xfff8ea
+     const lapel=['ranger','herbal','master','lens','netter','keeper','xi','post','artist'].includes(seed.id)
+     const colour=lapel?0xfff4df:{fisher:0xeea087,book:0xffedb6}[seed.id]??0xfff8ea
      collars++
      const {collar,roll}=pose
      const left=Math.floor((55+collar.x-12)*k),top=Math.floor((182+collar.y-6)*k)
@@ -374,7 +443,7 @@ const code=buildSync({stdin:{contents:`
      const turn=Math.abs(yaw)
      // The sailor's kerchief hangs down his back. The two broad
      // lapels are centred in profile, unlike the narrow folded collar.
-     const broad=seed.id==='artist'||seed.id==='post'||seed.id==='fisher'
+     const broad=lapel||seed.id==='fisher'
      const rearLimit=broad?8.8:seed.id==='book'?5:3
      const rearError=seed.id==='fisher'?low<8:low>rearLimit
      if(n<16||turn<=30&&low<6.5||turn>=120&&rearError||
@@ -459,6 +528,46 @@ const code=buildSync({stdin:{contents:`
    }
   }
   return {id:seed.id,frames,exposed,hidden,hooks,poles,profiles,collars,errors:problems.length,examples:problems.slice(0,8)}
+ }
+ // Across each bare shoulder there should only be one continuous band of
+ // skin. Undo torso tilt so the scan never includes the hair or the armpits.
+ window.bathShoulders=()=>{
+  const el=document.createElement('canvas')
+  el.width=256;el.height=40
+  const c=el.getContext('2d',{willReadFrequently:true})
+  const ids=['baker','post','fisher','lang','ranger','master','netter','keeper']
+  let frames=0,breaks=0
+  const examples=[]
+  for(const id of ids)for(const side of [-1,1]){
+   const a={...people.find(p=>p.id===id),x:spring.x+side*spring.entry,y:spring.bank,dir:-side,
+    state:'idle',activity:'bath',moving:false,action:''}
+   for(let i=0;i<=80;i++){
+    const u=1.17+.11*(i%41),t=i<41?u:34-u
+    const {soak}=bathPose(a,t,34-t)
+    const rig=residentRig(a,t,0,{soak})
+    c.clearRect(0,0,el.width,el.height)
+    c.save();c.translate(128,56*4);c.scale(4,4)
+    c.rotate(-rig.roll);c.translate(-rig.root.x,-rig.root.y-soak.depth)
+    bather(c,a,rig,soak,false)
+    c.restore()
+    const pixels=c.getImageData(0,0,256,32).data
+    for(let y=1;y<=26;y+=2){
+     let left=256,right=-1,total=0
+     for(let x=0;x<256;x++){
+      const j=(y*256+x)*4
+      if(pixels[j]<218||pixels[j+1]<190||pixels[j+3]<230)continue
+      left=Math.min(left,x);right=x;total++
+     }
+     if(total<64||left>102||right<154||right-left+1>total+1){
+      if(examples.length<5)examples.push([id,side,t,y,left,right,total])
+      breaks++
+      break
+     }
+    }
+    frames++
+   }
+  }
+  return {frames,breaks,examples}
  }
  // A rear-view hand should peek out beside the coat, never over the
  // belt. Sample the actual hand fill at 4x, excluding edge antialiasing.
@@ -566,7 +675,7 @@ const code=buildSync({stdin:{contents:`
      if(total<100||x/total>=149+26*curl*dir)failed.push(['ear',dir,curl,total,x/total])
     }
    }
-   if(!['cat','tux','pup','dog','fox','raccoon'].includes(a.species))continue
+   if(!['cat','tux','pup','dog','fox','raccoon','otter','tabby','collie','ferret','cub','fawn','panda'].includes(a.species))continue
    // Check the actual rendered fur, with a fixed gait. A discontinuous
    // change of layers shows up even across a fraction of one degree.
    const cuts=[Math.asin(.17),Math.asin(.28),Math.acos(.04),Math.PI-Math.asin(.32),Math.acos(-.45)]
@@ -579,6 +688,38 @@ const code=buildSync({stdin:{contents:`
    }
   }
   return {failed,frames,peak,seam}
+ }
+ // The near flipper, nape and shell lip change depth during the turn.
+ // Fix the stride and compare adjacent poses around the critical angles,
+ // including the two equivalent views on opposite sides of the wrap.
+ window.marineTurns=()=>{
+  const c=document.createElement('canvas').getContext('2d',{willReadFrequently:true})
+  c.canvas.width=260;c.canvas.height=202
+  let frames=0,worst=0
+  const problems=[]
+  for(const a of people.filter(o=>o.species==='seal'||o.species==='hermit')){
+   function paint(yaw,distance){
+    const dx=Math.sin(yaw),dy=Math.cos(yaw),dir=dx<0?-1:1
+    const stride={facing:dir,dx,dy,yaw,distance,weight:1,standing:1,curl:0,speed:32}
+    c.clearRect(0,0,260,202)
+    c.save();c.translate(130,172);c.scale(2/scaleFor(a),2/scaleFor(a))
+    animal(c,{...a,moving:true,state:'walk',action:'',dir},4.8,{stride})
+    c.restore();frames++
+    return c.getImageData(0,0,260,202).data
+   }
+   for(const d of [-1,1])for(const n of [0,9,17]){
+    for(const angle of [0,Math.asin(.45),Math.PI/2,Math.acos(-.2),Math.acos(-.3),Math.acos(-.46),Math.acos(-.67),Math.PI]){
+     const one=paint(d*(angle-.0001),n),two=paint(d*(angle+.0001),n)
+     let diff=0
+     for(let j=0;j<one.length;j+=4){
+      if(Math.abs(one[j+3]-two[j+3])>55||one[j+3]>144&&two[j+3]>144&&Math.abs(one[j]-two[j])>55)diff++
+     }
+     worst=Math.max(diff,worst)
+     if(diff>36)problems.push([a.id,d,angle,n,diff])
+    }
+   }
+  }
+  return {frames,worst,problems}
  }
  // Replay the winter turntable at the same gait and head tilt as the
  // 216-frame review. Inspect small regions in the skull's local space.
@@ -617,7 +758,7 @@ const code=buildSync({stdin:{contents:`
    el.width=440;el.height=440
    const ctx=el.getContext('2d',{willReadFrequently:true}),failed=[]
    let count=0
-   for(const a of people.filter(o=>o.species!=='human'&&o.species!=='duck')){
+   for(const a of people.filter(o=>!['human','duck','seal','hermit'].includes(o.species))){
     const k=scaleFor(a),seed=hash(a.id)
     for(let i=0;i<36;i++){
      const distance=i*k*1.16
@@ -661,11 +802,15 @@ const code=buildSync({stdin:{contents:`
  assert.equal(faces.langFrames,66)
  assert(faces.minSpan>38,'three-quarter face narrowed')
  assert(faces.maxFlip<125,'face flipped through the vertical')
+ assert.deepEqual(await p.evaluate(()=>window.chefWrap()),[],'Chef wrap above an uncovered temple')
  const pin=await p.evaluate(()=>window.teacherPin())
  console.log('Teacher hair clip',pin)
  assert.equal(pin.failures,0)
+ const details=await p.evaluate(()=>window.headDetails())
+ console.log('Bun and hat rotation',details)
+ assert.equal(details.failures,0)
  const cast=await p.evaluate(()=>window.residentLayers())
- assert.equal(cast.length,8)
+ assert.equal(cast.length,16)
  assert(cast.some(layer=>layer.id==='lang'))
  for(const layers of cast){
   console.log('Resident depth',layers)
@@ -673,6 +818,10 @@ const code=buildSync({stdin:{contents:`
   assert.equal(layers.collars,288)
   assert.equal(layers.errors,0,layers.id+' hand occlusion or grip')
  }
+ const shoulders=await p.evaluate(()=>window.bathShoulders())
+ console.log('Turning at the hot spring',shoulders)
+ assert(shoulders.frames>=1200)
+ assert.equal(shoulders.breaks,0,'upper arm seam or gap')
  const hands=await p.evaluate(()=>window.rearHands())
  console.log('Rear-facing residents',hands)
  assert(hands.frames>0)
@@ -687,6 +836,10 @@ const code=buildSync({stdin:{contents:`
  const coats=await p.evaluate(()=>window.animalCoats())
  console.log('Animal neck and coat continuity',coats)
  assert.deepEqual(coats.failed,[])
+ const marine=await p.evaluate(()=>window.marineTurns())
+ console.log('Seal and hermit crab depth continuity',marine)
+ assert.equal(marine.frames,192)
+ assert.deepEqual(marine.problems,[])
  const turns=await p.evaluate(()=>window.shibaTurns())
  console.log('Shiba turntable',turns)
  assert.deepEqual(turns.failed,[])

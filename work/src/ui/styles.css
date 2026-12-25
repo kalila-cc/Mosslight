@@ -54,7 +54,27 @@ button:active{transform:scale(.965)}
 .desktop .dock button{min-width:0}
 .hint{position:fixed;bottom:calc(96px + var(--pad));width:100%;text-align:center;pointer-events:none}
 .hint span{display:inline-block;max-width:94vw;background:#47392ee8;color:var(--paper);border-radius:16px;padding:9px 18px;font-size:14px;font-weight:600;letter-spacing:.02em}
-.desktop{--pad:74px}
+.desktop{--pad:74px;--sky-pad:clamp(14px,2.3vh,28px)}
+/* The desktop lives below Explorer. Leave a column for the usual shortcuts. */
+.desktop .sky-row,.desktop .toprow{top:var(--sky-pad)}
+.desktop .sky-row{left:clamp(90px,7vw,128px);max-width:none;flex-wrap:nowrap}
+.desktop .toprow{right:28px}
+.desktop .identity{position:static;padding:6px 14px 8px 7px;min-height:66px}
+.desktop .desktop-settings{width:60px;height:66px;flex-direction:column;gap:3px;border-radius:22px 24px 21px 24px;font-size:13px;font-weight:700;padding-bottom:3px}
+.desktop-settings svg{width:26px;height:26px;color:var(--fern)}
+@media(max-width:780px),(max-height:540px){
+ .desktop .identity{padding:4px 10px 6px 5px;min-height:56px}
+ .desktop .desktop-settings{zoom:.85}
+ .desktop .toprow{right:16px}
+}
+@media(max-width:580px){.desktop .identity{display:none}}
+@media(max-width:500px){.desktop .sky-row{left:16px}}
+@media(max-width:410px){
+ .desktop .sky-row{left:8px}
+ .desktop .toprow{right:8px}
+ .desktop #clock{padding-left:4px}
+ .desktop #clock canvas{width:34px!important;height:34px!important}
+}
 .desktop-paw{bottom:var(--pad);right:28px}
 .desktop-paw .tool-art{width:78%;height:78%;pointer-events:none}
 .desktop-paw[aria-expanded=true]{background:#ffedce}
@@ -124,6 +144,12 @@ h3{font-size:18px;font-weight:700}
 .sheet a{font-size:inherit}
 .opt,.go{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;font-weight:600;min-height:53px}
 .opt+.opt{border-top:1px solid #754a261c}
+.weather-mode{border-bottom:1px dashed #cdb48f;padding-bottom:10px;margin-bottom:6px}
+.weather-mode .opt{min-height:44px}
+.weather-refresh{display:flex;align-items:center;justify-content:space-between;gap:0 8px;flex-wrap:wrap;font-size:13px;color:#805f47}
+.weather-refresh .link{min-height:34px;font-size:13px;margin-left:auto;white-space:nowrap}
+.sheet-weather .seg{margin-left:auto}
+.sheet-weather form label{min-width:0}
 .go,.profile,.weather-strip{border-radius:18px;background:#f5e8cc;padding:13px 16px}
 .go{margin-bottom:9px}.go:hover{background:#f2d8a7}
 .seg{border-radius:14px;background:#efdfc3;padding:3px}
@@ -144,6 +170,8 @@ h3{font-size:18px;font-weight:700}
 .music-controls button:disabled{opacity:.48;cursor:default}
 .music-controls .switch{margin-left:8px}
 input[type=range]{accent-color:var(--fern);width:131px}
+.desktop #zoom{height:30px}
+.desktop :is(.sheet-settings,.sheet-weather){max-height:calc(100dvh - 128px)}
 form label{min-width:0;font-size:13px}
 form input{border:1.5px solid #d7bc95;background:#fffdf4;padding:8px 10px;border-radius:11px;display:block;width:100%;margin-top:5px}
 .help>div+div{margin-top:18px}
@@ -351,7 +379,7 @@ button.pick-link:disabled{background:#e5ead9;color:#547465;box-shadow:none;curso
 @media(max-width:480px){
  .atlas-map button span{font-size:10px;padding:2px 4px}
  .atlas-map .here svg{display:none}
- .toprow .button{width:34px;height:34px}
+ .wash .toprow .button{width:34px;height:34px}
 }
 
 @media(max-height:590px){

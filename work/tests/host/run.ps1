@@ -8,7 +8,7 @@ if (![Environment]::Is64BitProcess) {
 $hostExe = "$PSScriptRoot/../../dist/Mosslight/Mosslight.exe"
 if (!(Test-Path -LiteralPath $hostExe -PathType Leaf)) { throw "Build the host first. Missing $hostExe" }
 $logs = [IO.Directory]::CreateDirectory("$PSScriptRoot/../../artifacts/tests/host").FullName
-foreach ($name in 'state','visibility','input','mock') {
+foreach ($name in 'version','state','visibility','input','mock') {
     Write-Output "Running $name"
     $log = Join-Path $logs "$name.log"
     & $frameworkShell -NoLogo -NoProfile -NonInteractive -File "$PSScriptRoot/$name-test.ps1" 2>&1 |

@@ -21,7 +21,7 @@ export function pupForelegs(c,fold=0,side=0){
    trace('M2.7 -.2 Q3 -1.5 2.3 -3',1.22)
   },d,0,1-.33*fold)
 }
-const shade={fox:'#d99866',cat:'#f0dfbf',pup:'#daa876',dog:'#eadbbf',bear:'#c7966e',squirrel:'#c59e74',mouse:'#c9ae92',raccoon:'#837768'}
+const shade={panda:'#583d36',fawn:'#ba865f',tabby:'#cf8f57',ferret:'#e8d4c4',otter:'#8c644b',cub:'#916248',collie:'#704433',fox:'#d99866',cat:'#f0dfbf',pup:'#daa876',dog:'#eadbbf',bear:'#c7966e',squirrel:'#c59e74',mouse:'#c9ae92',raccoon:'#837768'}
 const fluffy='M-35 -22 Q-37 -33 -31 -40 L-33 -41 Q-30 -45 -22 -47 L-25 -48 Q-10 -57 11 -52 C29 -49 37 -37 34 -23 L36 -24 Q35 -14 29 -12 L31 -11 Q26 -6 12 -8 Q4 -5 -6 -8 Q-24 -5 -31 -13 L-32 -11 Q-35 -15 -35 -22Z'
 const smooth='M-34 -22 C-37 -42 -20 -56 2 -52 Q33 -52 35 -25 Q37 -6 15 -8 Q7 -5 -10 -8 Q-34 -6 -34 -22Z'
 const bunny='M-36 -23 Q-36 -51 -11 -54 C7 -57 32 -48 34 -26 Q38 -6 20 -8 Q5 -5 -11 -8 Q-37 -5 -36 -23Z'
@@ -73,11 +73,11 @@ export function trot(c,a,t,k,v,input,blink,restPaws,season){
  const s=a.species,{at,oval,path}=pen(c),{trace}=nib(c,ink)
  const rig=animalRig(a,k,t,input)
  const {x,y,side,open,stand,roll,cx,cy,head,neck,rock,flick,stature}=rig
- const fluffyCoat=['cat','fox','snow'].includes(s)
- const coatLine=fluffyCoat?fluffy:s==='bun'?bunny:s==='bear'||s==='raccoon'?round:smooth
- const bulk=s==='mouse'?.86:s==='bear'?1.055:s==='squirrel'?.91:1
+ const fluffyCoat=['cat','fox','snow','panda','tabby','collie'].includes(s)
+ const coatLine=fluffyCoat?fluffy:s==='bun'?bunny:s==='bear'||s==='raccoon'||s==='cub'?round:smooth
+ const bulk=s==='ferret'?.94:s==='mouse'?.86:s==='bear'?1.055:s==='squirrel'?.91:1
  const width=bulk*(.89+.22*side*open+.066*(1-open))
- const height=stature+.014*rock
+ const height=(s==='fawn'?1+.1*stand:stature)+.014*rock
  const seatedWidth=1+.075*side*stand,seatedHeight=1-.08*stand
  const throat=throatShape(rig,width,height)
  const torso=new Path2D(coatLine)
@@ -157,15 +157,17 @@ export function trot(c,a,t,k,v,input,blink,restPaws,season){
   c.fill(p.d)
   if(p.depth>-9){
    c.save();c.globalAlpha*=ease((p.depth+9)/9)
-   c.fillStyle=s==='raccoon'?'#76695e':color;c.fill(p.d);c.restore()
+   c.fillStyle=s==='panda'?'#6b4941':s==='raccoon'?'#76695e':color;c.fill(p.d);c.restore()
   }
   line(p.d,1.83)
  }
  function paw(p){
   c.fillStyle=color;c.fill(p.d)
-  if(s==='raccoon'){
+  if(s==='panda'||s==='fawn'||s==='tabby'||s==='collie'||s==='raccoon'){
+   const sock=s==='panda'?'#6b4941':s==='raccoon'?'#76695e':s==='fawn'?'#745245':'#fffaf2'
+   const cuff=s==='panda'?-7:s==='fawn'?4:0
    c.save();c.clip(p.d)
-   at(p.foot.x,p.foot.y,()=>path('M-14 -7 Q-6 -12 0 -9 Q7 -7 14 -10 V3 H-14Z','#76695e',null))
+   at(p.foot.x,p.foot.y+cuff,()=>path('M-17 -7 Q-6 -12 0 -9 Q7 -7 17 -10 V11 H-17Z',sock,null))
    c.restore()
   }
   const show=clamp((p.lift+.7-p.ground+rig.rise)/4.3+.8*(1-open))

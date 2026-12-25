@@ -1,6 +1,6 @@
 {
   "name": "mosslight",
-  "version": "1.9.0",
+  "version": "2.1.0",
   "description": "苔灯日和 · Windows 桌面游戏",
   "scripts": {
     "build": "node scripts/build.cjs",
@@ -19,12 +19,14 @@
     "media:study": "node scripts/media/study.cjs",
     "media:folio": "node scripts/media/folio.cjs",
     "media:reel": "node scripts/media/reel.cjs",
-    "test:stress": "node tests/stress/quick-invite.cjs && node tests/stress/crowd-check.cjs",
+    "test:stress": "node tests/stress/quick-invite.cjs && node tests/stress/crowd-check.cjs && node tests/stress/journeys.cjs",
     "test:production": "npm run build && node tests/e2e/production.cjs",
     "clean": "powershell.exe -NoProfile -File scripts/clean.ps1",
     "media:east": "node scripts/media/east.cjs",
     "media:gulls": "node scripts/media/gulls.cjs",
     "media:lang": "node scripts/media/lang.cjs",
+    "media:regions": "node scripts/media/regions.cjs",
+    "media:map": "node scripts/media/world-map.cjs",
     "media:bay": "node scripts/media/bay.cjs"
   },
   "type": "commonjs",

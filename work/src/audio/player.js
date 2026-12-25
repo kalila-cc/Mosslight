@@ -1,3 +1,5 @@
+import {landscape} from './landscape.js'
+
 function minutes(value) {
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return NaN
   const [h, m] = value.split(':').map(Number)
@@ -26,7 +28,7 @@ export function musicTrack(period) {
 }
 
 export function createMusic(onStatus) {
-  let context, active, fading, request, closeTimer, status
+  let context, ambience, active, fading, request, closeTimer, status
   let wanted = '', level = 0, destroyed = false, failed = false
 
   function report() {
@@ -74,6 +76,8 @@ export function createMusic(onStatus) {
     if (active) release(active)
     if (fading) release(fading)
     active = null
+    ambience?.close()
+    ambience = null
     if (context) {
       context.onstatechange = null
       context.close().catch(() => {})
@@ -139,6 +143,7 @@ export function createMusic(onStatus) {
       request?.abort()
     }
     if (!wanted) {
+      ambience?.update(0)
       retire(0.25)
       closeTimer = setTimeout(close, 350)
       return report()
@@ -175,5 +180,11 @@ export function createMusic(onStatus) {
     } else unlock()
   }
 
-  return {sync, unlock, retry, destroy}
+  function surroundings(scene) {
+    if (!wanted || destroyed || !context || failed) return
+    if (!ambience && scene) ambience = landscape(context)
+    ambience?.update(scene ? level : 0, scene)
+  }
+
+  return {sync, unlock, retry, destroy, surroundings}
 }

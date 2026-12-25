@@ -1,6 +1,6 @@
 import {animal,scaleFor,speciesName} from '../actors/cast.js'
 import {animalRig,pawProjection} from '../actors/animalRig.js'
-import {people} from '../simulation/data.js'
+import {residents as people} from '../regions/network.js'
 import {pen,tau,canvas} from '../render/pen.js'
 
 const el=id=>document.getElementById(id)
@@ -58,6 +58,9 @@ function skeleton(r){
  if(r.neck)oval(r.neck.x,r.neck.y,2,2,'#fffdf2','#b27650',.88)
 }
 
+// The seal slides on flippers and the crab moves its articulated legs
+// inside the shell. Neither has a quadruped spine to overlay.
+const hasSkeleton=()=>!['seal','hermit'].includes(chosen.species)
 function draw(){
  const walk=motion==='walk',yaw=angle*tau/360
  const a={...chosen,dir:1,moving:walk,state:motion,action:''}
@@ -70,7 +73,7 @@ function draw(){
  c.scale(4.7,4.7)
  let pose
  animal(c,a,time,{stride,season:el('season').value,onRig:bones?r=>{pose=r}:undefined})
- if(bones&&walk){
+ if(bones&&walk&&hasSkeleton()){
   const k=scaleFor(a)
   c.scale(k,k)
   skeleton(pose??animalRig(a,k,time,stride))
@@ -93,8 +96,9 @@ function sync(){
  el('turn').title=auto?'固定当前角度':'开始自动转身'
  for(const node of el('angle').querySelectorAll('input,button'))node.disabled=!walk
  scene.toggleAttribute('data-static',!walk)
- const available=walk
+ const available=walk&&hasSkeleton()
  el('bones').disabled=!available
+ el('bones').title=hasSkeleton()?'查看骨架':'该动作使用独立的关节绘制'
  press(el('bones'),bones&&available)
  el('help').textContent=!walk?'切回走路可调整朝向':'左右拖动画面固定朝向，点击方向名称可精确定位'
  draw()

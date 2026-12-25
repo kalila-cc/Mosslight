@@ -133,7 +133,7 @@ function Tool({name,label,title=label,click,children,...props}){
  </button>
 }
 function Panorama({m}){
- const wide=m.settings.zoom<=.52
+ const wide=m.cameraZoom()<=.52
  return <Tool name="wide" label={wide?'还原':'全景'} title={m.desktop?'小镇全景':wide?'恢复镜头　V':'小镇全景　V'} click={m.wide}/>
 }
 function Snapshot({m}){
@@ -143,20 +143,23 @@ function SwitchHero({m}){
  return <Tool name="hero" className="shuffle" label="换主角" click={()=>m.panelTo('animals')}/>
 }
 
-export function WindowTools({m,children}){
+export function Identity({m,children}){
  const a=m.hero(),human=a.species==='human'
- return <>
-  <div className="identity surface">
+ return <div className="identity surface">
    <button className="hero-card" onClick={()=>human?m.profile(a.id):m.panelTo('animals')}
-    title={human?'读小传':'换主角　A'} aria-label={human?'读'+a.name+'的小传':'选择跟随的主角'}>
+    title={human?'读小传':m.desktop?'正在跟随'+a.name+' · 换主角':'换主角　A'} aria-label={human?'读'+a.name+'的小传':'选择跟随的主角'}>
     {children}
     <span className="hero-details">
-     <span className="hero-name"><b>{a.name}</b><span className="place">{areaAt(a)}</span></span>
+     <span className="hero-name"><b>{a.name}</b><span className="place">{(m.region?.areaAt||areaAt)(a)}</span></span>
      <span className="desc truncate">{human&&a.state==='sleep'?'在家休息':a.action}</span>
     </span>
    </button>
-   <SwitchHero m={m}/>
+   {!m.desktop&&<SwitchHero m={m}/>}
   </div>
+}
+export function WindowTools({m,children}){
+ return <>
+  <Identity m={m}>{children}</Identity>
   <div className="bottom-right surface" role="group" aria-label="窗口工具">
    <Tool name="help" label="指南" title="游玩指南" click={()=>m.panelTo('help')}/>
    <Panorama m={m}/>
@@ -176,7 +179,7 @@ export function Dock({m,music,children}){
    return <Tool key={key} name={icon} title={label+'　'+(i+1)} label={label} aria-pressed={m.tool===key} click={()=>m.selectTool(key)}/>
   })}
   {m.desktop&&<>
-   <Tool name="map" label="地图" title="小镇地图" click={()=>m.panelTo('map')}/>
+   <Tool name="map" label="地图" title={m.region.id==='town'?'小镇地图':'本地地图'} click={()=>m.panelTo('map')}/>
    <Tool name="clock" label="调时间" title="小镇时间" click={()=>m.panelTo('time')}/>
    <Tool label="换季节" title="切换季节" click={()=>m.panelTo('season')}>{children}</Tool>
    <Panorama m={m}/>

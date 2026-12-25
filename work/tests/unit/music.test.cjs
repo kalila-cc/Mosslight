@@ -4,7 +4,7 @@ const path = require('node:path')
 const vm = require('node:vm')
 const code = require('esbuild').buildSync({
   entryPoints: [path.resolve(__dirname, '../../src/audio/player.js')],
-  format: 'iife', globalName: 'music', write: false
+  bundle: true, format: 'iife', globalName: 'music', write: false
 }).outputFiles[0].text
 const {musicPeriod} = vm.runInNewContext(code + '\nmusic')
 const at = (h, m = 0) => new Date(2026, 5, 18, h, m).getTime()

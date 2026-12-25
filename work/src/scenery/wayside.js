@@ -126,24 +126,30 @@ export function stump(c,v=0,season='spring'){
  if(v!==2)at(v===3?-27:30,1,()=>sprig(c),v===1?.78:1)
 }
 
-export function bench(c,v=0,season='spring',seed=0){
+// The slats, feet, cast shadow and passengers share the same ground plane.
+export function benchSlope(v,seed){
+ return [-.048,.045,-.038,.058,-.057,.071,-.045][v]+.009*Math.sin(seed)
+}
+export function bench(c,v=0,season='spring',seed=0,occupied=false){
  const g=pen(c),{at,oval,box}=g,{paint,trace}=nib(c,INK,2.35)
  const metal=['#85907c','#96a477','#829692','#80a49e','#9fa97f','#678e85','#99a471'][v]
  const wood=['#e6b885','#daa476','#dfb085','#edc797','#e3b68d','#d69b6c','#eac191'][v]
  const badge=({1:'苹果林',4:'花婆婆的院子',6:'铃兰牧场'})[v],arch=!!badge
  // Mirror the view across the seat, keeping the legs vertical in projection.
- const turn=[-.075,.087,-.058,.098,-.092,.112,-.061][v]+.012*Math.sin(seed),side=Math.sign(-turn)
+ const turn=benchSlope(v,seed),side=Math.sign(-turn)
  c.save()
  c.transform(side,-Math.abs(turn),0,1,0,0)
+ oval(-1,-3,78,10,'#7054331e')
+ oval(1,-3,64,7.4,'#65402316')
  for(const d of [-1,1]){
-  at(d*56-6,0,()=>{
-   oval(0,-5,9,2.7,'#65593932')
-   paint('M-5 -60 Q-5 -63 4 -61 L5 -7 Q4 -4 -5 -5Z','#707966')
+  at(d*56-6,-5.5,()=>{
+   oval(0,0,9.4,2.65,'#58442b36')
+   paint('M-5 -55 Q-5 -58 4 -56 L5 -2 Q4 1 -5 0Z','#707966')
   })
-  at(58*d+5,0,()=>{
-   oval(1,3,11,3,'#6559393a')
-   paint('M-7 -18 Q-3 -9 -6 1 Q-6 5 4 3 Q7 3 6 0 L5 -18Z',metal)
-   trace('M-2 -8 l-1 7',1.7,'#cee0b6')
+  at(d*56+5,3,()=>{
+   oval(.1,0,10.4,2.9,'#58442b40')
+   paint('M-6 -20 Q-4 -11 -6 -3 Q-7 .5 1 0 Q7 .3 6 -2 Q4 -11 6 -20Z',metal)
+   trace('M-2 -11 l-1 7',1.6,'#cee0b6')
   },d,0,1)
  }
  at(-6,0,()=>{
@@ -164,7 +170,7 @@ export function bench(c,v=0,season='spring',seed=0){
    at(-61,-56,()=>{sprig(c);if(!badge)emblem(c,'花婆婆的院子')},.71,.27)
   }
  })
- paint('M-75 -32 L59 -32 Q64 -32 66 -30 L79 -21 L79 -14 Q79 -10 75 -10 Q26 -12 1 -10 T-68 -11 L-76 -24Z',wood)
+ paint('M-76 -31 L59 -32 Q64 -32 66 -30 L79 -21 L79 -14 Q79 -10 75 -10 Q26 -11 1 -10 T-64 -10 Q-68 -10 -69 -13 L-76 -23Z',wood)
  paint('M-76 -31 Q-76 -34 -70 -33 Q-36 -32 -9 -33 T60 -33 Q63 -33 67 -30 L79 -21 Q80 -18 74 -19 Q34 -20 16 -19 T-68 -19Z','#f6d5a2')
  trace('M-71 -26 Q-42 -25 -16 -26 T34 -26 L72 -26',1.55,'#9b7154')
  trace('M-54 -15 Q-32 -14 -23 -15 M20 -23 l23 1 M-25 -30 q8 -1 24 0',1.7,'#ffe8be')
@@ -178,6 +184,7 @@ export function bench(c,v=0,season='spring',seed=0){
    oval(x<0?10:17,-24,3.1,1.5,metal,INK,1.35)
   })
  }
+ if(occupied){c.restore();return}
  if(v===5)at(15,-25,()=>{
   // Leave a little garden trowel and a twist of twine by the beds.
   oval(1,3,22,4.5,'#71463039')

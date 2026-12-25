@@ -84,10 +84,34 @@ export function basket(c,kind='picnic',seed=0){
  },kind==='berries'?1.06:1,.075*Math.sin(seed),tall?1:kind==='cookies'?.88:.96)
 }
 
-export function bowl(c,style=0,seed=0,season='spring'){
+// Clip reflections and raindrop rings to the actual rim. Leave space for
+// the wooden ladle, which rests on the right side of the orchard bowl.
+const water='M-22 -16 C-23 -23 -2 -23 8 -22 Q24 -21 22 -16 Q20 -11 0 -11 Q-19 -11 -22 -16Z'
+function glints(c,style,air){
+ const {at,line,oval}=pen(c),t=air.time
+ c.save();c.clip(new Path2D(water))
+ if(style===0){c.beginPath();c.rect(-23,-24,21,14);c.clip()}
+ at(2.3*Math.sin(t*1.52),.83*Math.sin(t*1.88),()=>{
+  line(style%2?'M-14 -17 q4 -2 10 -1 M6 -15 l6 -1':'M-11 -15 l5 1 M0 -18 q5 -2 13 0','#f4ffed',1.79)
+ })
+ if(air.wet)for(let j=0;j<2;j++){
+  const tick=t*1.39+.5*j,age=tick-Math.floor(tick)
+  const x=style===0?-11+3*Math.sin(Math.floor(tick)):12*Math.sin(23*Math.floor(tick)+j*13)
+  const y=-17+1.71*Math.sin(x)
+  c.globalAlpha=(1-age)*.92
+  oval(x,y,1+10*age,.69+2.64*age,null,'#fbfff5',1.38)
+ }
+ c.restore()
+ if(style===6)at(9+1.43*Math.sin(t*.75),-16+Math.sin(t*1.97)*.62,()=>{
+  oval(0,0,3.7,1.8,'#ffe4db','#ca8b7f',.87,-.3)
+  oval(4,2,2.2,1.25,'#ffe9da')
+ },1,.23*Math.sin(t*1.22))
+}
+export function bowl(c,style=0,seed=0,season='spring',hang){
  const {at,path,line,oval}=pen(c)
  const glaze=['#d5ac76','#a4b885','#b7cbd9','#82aeb2','#b5b9a7','#faf0ce','#dca9a3','#de9874'][style]
  const stone=style===4,deep=style===7||style===6
+ const sx=stone?1.07:style===1?.92:1,sy=style===2?.92:deep?1.17:1,angle=.052*Math.sin(seed)
  at(0,0,()=>{
   path(deep?'M-28 -17 Q-24 1 0 1 Q23 1 28 -17Z':stone?'M-29 -17 L-25 -6 Q-22 1 -10 0 L11 1 Q24 0 26 -8 L29 -17Z':
    'M-28 -18 Q-26 -4 -17 -1 Q-1 3 17 -1 Q25 -2 28 -17Z',glaze,INK,2.4)
@@ -101,16 +125,16 @@ export function bowl(c,style=0,seed=0,season='spring'){
   else line('M-21 -8 Q-5 -2 20 -7','#fff0c7',1.9)
   path(stone?'M-29 -17 Q-28 -25 -9 -25 L10 -26 Q30 -24 29 -17 Q28 -10 8 -9 Q-26 -8 -29 -17Z':
    'M-28 -17 C-30 -27 -4 -27 9 -26 C21 -26 31 -21 28 -16 C23 -5 -27 -7 -28 -17Z',stone?'#dfdcc8':style===0?'#ffe0a5':'#fff2d7',INK,2.25)
-  path('M-22 -16 C-23 -23 -2 -23 8 -22 Q24 -21 22 -16 Q20 -11 0 -11 Q-19 -11 -22 -16Z',season==='winter'?'#a8d6df':'#8bc9cc','#63888b',1.48)
-  line(style%2?'M-14 -17 q4 -2 10 -1 M6 -15 l6 -1':'M-11 -15 l5 1 M0 -18 q5 -2 13 0','#f4ffed',2.16)
-  if(style===6&&season!=='winter'){
-   oval(9,-16,3.7,1.8,'#ffe4db','#ca8b7f',.87,-.3)
-   oval(13,-14,2.2,1.25,'#ffe9da')
-  }
+  path(water,season==='winter'?'#a8d6df':'#8bc9cc','#63888b',1.48)
+  if(season==='winter')line('M-11 -15 l5 1 M0 -18 q5 -2 13 0','#f4ffed',2.16)
   if(style===0){
    line('M12 -18 L31 -31',INK,5.5);line('M12 -18 L31 -31','#deae74',2.5)
    oval(9,-17,9,5,'#f2ca8e',soft,1.9,-.32)
    oval(8,-17,5.7,2.6,'#bc885e',null,0,-.32)
   }
- },stone?1.07:style===1?.92:1,.052*Math.sin(seed),style===2?.92:deep?1.17:1)
+ },sx,angle,sy)
+ if(season!=='winter')hang(0,0,[-28,-31,28,-5],(ctx,air)=>{
+  ctx.rotate(angle);ctx.scale(sx,sy)
+  glints(ctx,style,air)
+ })
 }

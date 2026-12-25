@@ -10,7 +10,7 @@ export const roomWidth=type=>type==='shop'?132:type==='mill'?81:90
 export function bedroom(c,o,resident,t,season){
  const {at,path,line,oval,box,star,glow}=pen(c)
  const shop=o.type==='shop',r=roomWidth(o.type)
- const fabric=textiles[resident.id],top=shop?-111:-109
+ const fabric=textiles[resident.id]||resident.scarf||'#8fafa1',top=shop?-111:-109
  box(-r-4,top-4,r*2+8,106,10,wood,ink,2.6)
  box(-r,top,r*2,97,7,'#ffe4af',ink,2)
  c.save()

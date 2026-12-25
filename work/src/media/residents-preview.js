@@ -1,5 +1,5 @@
 // Local review sheet. It runs the same actor, stride tracker and rig as the wallpaper.
-import {people} from '../simulation/data.js'
+import {residents as people} from '../regions/network.js'
 import {animal,scaleFor} from '../actors/cast.js'
 import {residentRig} from '../actors/residentRig.js'
 import {stridePose,humanPeriod} from '../actors/stride.js'
@@ -76,7 +76,7 @@ function renderPose({a,id,stride}){
  }
  const g=stridePose('human',scaleFor(a),sample.facing,id,t,sample)
  const mood=$('#mood').value
- const options={stride:sample,umbrellaSide:rain?Number($('#side').value):0,
+ const options={stride:sample,season:$('#season').value,umbrellaSide:rain?Number($('#side').value):0,
   happy:mood==='happy',eyesClosed:mood==='auto'?undefined:mood==='blink'}
  const rig=residentRig(a,t,g.bob+Math.sin((t+(id%113)*.127)*2.32)*.21,options,g)
  return {a,t,options,rig}
@@ -87,7 +87,7 @@ function panel({a,t,options,rig},left,top,width,height,skeleton,small){
  c.beginPath();c.roundRect(left,top,width,height,small?16:23);c.clip()
  c.fillStyle=skeleton?'#f4e8d6':'#eef0da';c.fillRect(left,top,width,height)
  const x=left+width/2,y=top+height-(small?38:rain?39:57)
- const k=small?(rain?.86:1.1):rain?1.84:grid?2.28:2.48
+ const k=small?(rain?.76:1.0):rain?1.84:grid?2.28:2.48
  if(!small)for(let i=-9;i<=9;i++)for(let j=-5;j<=5;j++){
   const xx=x+(i*31-a.x%62+((j+10)%2)*15.5)*k,yy=y+(j*20-a.y%40)*k
   if(yy>y-44&&yy<y+47)oval(xx,yy,4,1.5,'#90794a28')
@@ -105,7 +105,12 @@ function panel({a,t,options,rig},left,top,width,height,skeleton,small){
  c.restore()
 }
 function draw(){
- c.fillStyle='#fffaf0';c.fillRect(0,0,900,440)
+ const h=selected?440:8+192*Math.ceil(residents.length/4)
+ if(canvas.height!==Math.floor(h*resolution)){
+  canvas.height=h*resolution
+  c.setTransform(resolution,0,0,resolution,0,0)
+ }
+ c.fillStyle='#fffaf0';c.fillRect(0,0,900,h)
  const poses=residents.map(renderPose)
  const current=selected?poses[residents.indexOf(selected)]:poses[0]
  if(selected){
@@ -114,7 +119,7 @@ function draw(){
  }else{
   poses.forEach((pose,i)=>{
    const row=Math.floor(i/4),count=Math.min(4,poses.length-row*4)
-   panel(pose,(900-count*222)/2+4+i%4*222,8+216*row,214,208,overlay,true)
+   panel(pose,(900-count*222)/2+4+i%4*222,8+192*row,214,184,overlay,true)
   })
  }
  const {view}=current.rig
@@ -177,6 +182,7 @@ canvas.onpointermove=e=>{
 }
 canvas.onlostpointercapture=()=>{drag=null}
 $('#mood').onchange=draw
+$('#season').onchange=draw
 function updateRun(){
  const button=$('#run')
  button.hidden=!!selected&&selected.a.id!=='lang'

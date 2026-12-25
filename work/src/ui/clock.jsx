@@ -63,11 +63,10 @@ const Face=memo(function Face({rise,set,polar}){
 
 function Landscape({m,hand,live,running}){
  const canvas=useRef(null),hero=m.hero(),reduce=useReducedMotion()
- useLayoutEffect(()=>{
+ useLayoutEffect(()=>m.whileVisible(()=>{
   const c=canvas.current.getContext('2d')
   let last=0,previous=-1
   function draw(){
-   if(document.hidden||m.clockCovered)return
    const t=performance.now(),h=wrap(running?live.get():hand.get()/15+12)
    if(h===previous&&(reduce||t-last<100))return
    previous=h;last=t
@@ -77,7 +76,7 @@ function Landscape({m,hand,live,running}){
   draw()
   const id=setInterval(draw,34)
   return ()=>clearInterval(id)
- },[m,hero,hand,live,running,reduce])
+ }),[m,hero,hand,live,running,reduce])
  return <canvas className="dial-scene" width="650" height="650" ref={canvas} aria-hidden="true"/>
 }
 
@@ -123,7 +122,9 @@ export function ClockPanel({m}){
    if(m.panel!=='time')return
    const h=from+span*u
    live.set(h);sweep.set((1-u)*span)
-   m.timeSky=m.weather.get(start.setHours(0,0,Math.floor(wrap(h)*3600),0))
+   const when=start.setHours(0,0,Math.floor(wrap(h)*3600),0)
+   const weather={...m.weather.get(when),hour:start.getHours()}
+   m.timeSky=m.world?m.world.preview(weather,when,m.season):weather
   },onComplete:()=>{
    m.timeSky=null
    if(m.panel==='time')m.setHour(target)

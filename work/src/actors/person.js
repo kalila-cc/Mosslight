@@ -1,3 +1,7 @@
+import {bather} from './bather.js'
+import {ropeHand} from './sitting.js'
+import {showRod,fishingStool} from './angling.js'
+import {showWork} from './occupations.js'
 import {returnBall,drawBread,wavingPalm} from './reactions.js'
 import {pickedCrop} from './harvest.js'
 import {runnerLeg,runnerArm} from './langKit.js'
@@ -5,7 +9,7 @@ import {pen,clamp} from '../render/pen.js'
 import {wateringCan} from '../render/watering.js'
 import {uniform} from './residentUniform.js'
 import {residentRig} from './residentRig.js'
-import {residentHead} from './residentHead.js'
+import {residentHead,underHair} from './residentHead.js'
 
 const ink='#60402f',skin='#ffebd4'
 // The cloth wraps around the two bones. A continuous outer contour keeps
@@ -84,11 +88,13 @@ function sleeve(c,arm,view,border,style){
  // Only roll up a free sleeve. A bent carrying arm foreshortens over
  // its cuff and keeps the original hand and prop layers intact.
  const rolled=style.season==='summer'&&hand&&!arm.task
+ const reach=arm.grasp||0
  const width=style.season==='winter'?15.4:hand?14.5:13.9
  if(rolled){
   fabric(c,elbow,end,wrist,10.9,border?ink:far?'#f6d6b8':skin)
-  const mid={x:(shoulder.x+elbow.x)/2,y:(shoulder.y+elbow.y)/2}
-  fabric(c,shoulder,mid,elbow,13.8,sleeveTone)
+  const cap={x:elbow.x+.48*reach*(shoulder.x-elbow.x),y:elbow.y+.48*reach*(shoulder.y-elbow.y)}
+  const mid={x:(shoulder.x+cap.x)/2,y:(shoulder.y+cap.y)/2}
+  fabric(c,shoulder,mid,cap,13.8,sleeveTone)
  }else fabric(c,shoulder,elbow,end,width,sleeveTone)
  if(style.season==='autumn'&&!border&&!style.stripe){
   at(elbow.x,elbow.y,()=>{
@@ -105,7 +111,8 @@ function sleeve(c,arm,view,border,style){
  const turn=d*view.front,thumb=view.dx*3.6
  if(arm.book)return
  const depth=clamp((wrist.z-elbow.z)/13,-1,1)
- at(hand.x,hand.y,()=>{
+ if(reach)ropeHand(c,arm,border)
+ else at(hand.x,hand.y,()=>{
   const w=5.8-.7*Math.abs(view.dx)
   path('M'+(-w)+' -6 C'+(-w-3.6)+' 7.7 '+(w+3.6)+' 7.9 '+w+' -6',border?ink:far?'#f6d6b8':skin,ink,1.78)
   if(Math.abs(thumb)>1.8)at(thumb,-1.5,()=>{
@@ -114,10 +121,13 @@ function sleeve(c,arm,view,border,style){
  },1,angle)
  // The projected opening is rounder as the forearm points out of the page.
  if(rolled){
-  at(elbow.x+.28*dx,elbow.y+.28*dy,()=>{
+  // On a raised arm the rolled hem lies across the upper arm.
+  const ex=elbow.x-shoulder.x,ey=elbow.y-shoulder.y
+  const cuff=angle+reach*(Math.atan2(-ex,ey)-angle)
+  at(elbow.x+.28*dx*(1-reach)-.21*reach*ex,elbow.y+.28*dy*(1-reach)-.21*reach*ey,()=>{
    path('M-7 -3 Q0 -1 7 -3 Q9 0 7 2 Q0 4 -7 2 Q-9 0 -7 -3Z',border?ink:style.cuff,ink,1.48)
    if(!border)line('M-6 0 Q0 2 6 0',style.trim,1.18)
-  },1,angle)
+  },1,cuff)
   return
  }
  const lip=3.7+2.5*depth
@@ -129,16 +139,28 @@ function sleeve(c,arm,view,border,style){
 }
 
 const wood='#c58b59',edge='#704a33',canopyHeight=111
+// At the gangway fold the ribs before lowering the telescopic pole.
+// Both passes below still pivot about the same palm.
+function furl(arm,open,view){
+ const stem=clamp(open/.43),spread=clamp((open-.33)/.67)
+ const down=1-stem
+ arm.stem=stem
+ arm.spread=spread
+ arm.grip.y+=17*down
+ arm.wrist.y+=10*down
+ arm.elbow.y+=1.9*down
+ arm.angle+=(1-spread)*arm.d*(.39*view.front+.54*Math.abs(view.dx))
+}
 // Eight sewn panels wrap around the pole. Split panels exactly where
 // they turn out of sight so the silhouette stays smooth during a turn.
 function canopy(c,arm,view,colour){
  const {at,path,oval}=pen(c)
- const {grip,angle}=arm
- at(grip.x,grip.y,()=>at(0,-canopyHeight,()=>{
+ const {grip,angle,stem=1,spread=1}=arm
+ at(grip.x,grip.y,()=>at(0,-canopyHeight*stem,()=>{
   const half=Math.PI/2,step=Math.PI/4
   const top=-27
   const rib=a=>{
-   const x=66*Math.sin(a),y=1+4.5*Math.cos(a)
+   const x=(7+59*spread)*Math.sin(a),y=1+4.5*Math.cos(a)+31*(1-spread)
    return {x,y,cx:x*.91,cy:top+3+.17*(y-top)}
   }
   const yaw=Math.atan2(view.dx,view.front)
@@ -160,19 +182,19 @@ function canopy(c,arm,view,colour){
    if(start>=-half)oval(l.x,l.y,1.35,1.6,wood,edge,1.05)
   }
   path('M-2 -27 Q-.2 -35 2 -27Z',wood,edge,1.55)
- }),1,angle)
+ },stem),1,angle)
 }
 
 // Use one centreline for both passes. Only the portion above the fist
 // can overlap the head, the hook stays in the hand's own depth layer.
-function pole(c,{grip,d,angle},view,aboveHand=false){
+function pole(c,{grip,d,angle,stem=1},view,aboveHand=false){
  const {at,line}=pen(c)
  const hook=-10*d*view.front+4.8*view.dx
  at(grip.x,grip.y,()=>{
   if(aboveHand){
    c.beginPath();c.rect(-4,-canopyHeight-13,8,canopyHeight+3);c.clip()
   }
-  const shaft='M0 -'+(canopyHeight+6)+' V7.6 C0 16.1 '+hook+' 16 '+hook+' 8.5'
+  const shaft='M0 -'+(canopyHeight+6)*stem+' V7.6 C0 16.1 '+hook+' 16 '+hook+' 8.5'
   line(shaft,edge,4.7)
   line(shaft,wood,1.86)
  },1,angle)
@@ -209,7 +231,9 @@ function reveal(c,pose,arm,paint){
   const edge=new Path2D()
   // An advancing wrist can already clear the bib while the shoulder
   // is still behind the side seam. Sample both depths along the sleeve.
-  for(let y=-65;y<=-9;y+=2){
+  // A raised fist can sit above the collar even before leaving the ground.
+  const high=arm.grasp?-89:-65
+  for(let y=high;y<=-9;y+=2){
    const u=clamp((root.y+y-top.y+7)/Math.max(1,bottom.y-top.y+12))
    const z=top.z+(bottom.z-top.z)*u
    const r=23+.163*(y+18)-.006*Math.max(0,-y-40)**2
@@ -220,7 +244,7 @@ function reveal(c,pose,arm,paint){
    const x=d*(gap-(border?1.55:0))
    edge.lineTo(root.x+x*Math.cos(roll)-y*Math.sin(roll),root.y+x*Math.sin(roll)+y*Math.cos(roll))
   }
-  edge.lineTo(65*d,-6);edge.lineTo(65*d,-64);edge.closePath()
+  edge.lineTo(65*d,-6);edge.lineTo(65*d,high+1);edge.closePath()
   c.save();c.clip(edge)
   paint(border)
   c.restore()
@@ -251,14 +275,12 @@ function dress(c,pose,arm,front){
   return
  }
  if(arm.crop&&front===(arm.hand.z>=0))pickedCrop(c,arm)
- if(arm.task==='water'&&front===(arm.hand.z>=0)){
-  wateringCan(c,pose.time,arm.direction,arm.hand)
- }
+ if(arm.can&&front===(arm.hand.z>=0))wateringCan(c,arm.can)
  const z=Math.min(arm.shoulder.z,(arm.grip?arm.elbow:arm.hand).z)
  const sleevePass=border=>pose.id==='lang'?runnerArm(c,arm,view,border,pose.style):sleeve(c,arm,view,border,pose.style)
  const drawSleeve=()=>{
   if(!front){if(z<16)sleevePass(false)}
-  else reveal(c,pose,arm,sleevePass)
+  else if(!arm.raglan)reveal(c,pose,arm,sleevePass)
  }
  if(!arm.grip){drawSleeve();return}
  // Keep the sleeve continuous to the cuff until the elbow hides it.
@@ -273,6 +295,7 @@ function dress(c,pose,arm,front){
 export function person(c,a,t,dy,closed,options,g){
  const {at}=pen(c)
  const pose=residentRig(a,t,dy,options,g)
+ if(options.soak?.changed)return bather(c,a,pose,options.soak,closed)
  pose.time=t
  const {view,root,roll,arms,legs,response}=pose
  if(options.onGiftHand){
@@ -284,15 +307,25 @@ export function person(c,a,t,dy,closed,options,g){
   })
  }
  const smile=response?response.smile:pose.jog>.28||pose.ball?'run':options.happy||a.state==='play'||(a.state==='chat'&&Math.sin(t*3.7+a.x*.09)>.78)
+ if(pose.rod)fishingStool(c,pose)
+ if(options.umbrellaOpen<1)for(const arm of arms)if(arm.grip){
+  furl(arm,options.umbrellaOpen,view)
+  if(arm.grip.z<0)canopy(c,arm,view,a.scarf)
+ }
  // Behind a jersey the lower arms can reach past its short hem. Draw
  // the receding arm behind the shorts as well as the torso.
  if(a.id==='lang')for(const arm of arms)dress(c,pose,arm,false)
  for(const l of legs)(a.id==='lang'?runnerLeg:leg)(c,l,view,pose.style)
+ if(a.id==='xi'||a.id==='lens')at(pose.head.x,pose.head.y,()=>underHair(c,pose),pose.head.scale,pose.head.angle)
  at(root.x,root.y,()=>uniform(c,pose,true),1,roll)
  if(a.id!=='lang')for(const arm of arms)dress(c,pose,arm,false)
  at(root.x,root.y,()=>uniform(c,pose),1,roll)
- for(const arm of arms)dress(c,pose,arm,true)
+ for(const arm of arms)if(!arm.grasp)dress(c,pose,arm,true)
  at(pose.head.x,pose.head.y,()=>residentHead(c,pose,options.eyesClosed??closed,smile,a.state==='sleep'),pose.head.scale,pose.head.angle)
+ // A rider's forearms and fingers lie in front of the ends of long hair.
+ for(const arm of arms)if(arm.grasp)dress(c,pose,arm,true)
+ if(pose.work)showWork(c,pose)
+ if(pose.rod)showRod(c,pose.rod)
  if(response&&!response.kick){
   const palm=arms.find(arm=>arm.response)
   if(palm){
@@ -303,6 +336,6 @@ export function person(c,a,t,dy,closed,options,g){
  if(response?.kick)at(0,0,()=>returnBall(c,response.kick),1/response.scale)
  for(const arm of arms)if(arm.grip){
   if(arm.grip.z>=0)pole(c,arm,view,true)
-  canopy(c,arm,view,a.scarf)
+  if(arm.stem==null||arm.grip.z>=0)canopy(c,arm,view,a.scarf)
  }
 }

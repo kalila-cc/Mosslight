@@ -44,8 +44,15 @@ try {
         [IO.Compression.ZipFileExtensions]::ExtractToFile($file, (Join-Path $out $items[$key]), $true)
     }
 } finally { $archive.Dispose() }
+# Only stamp the application identity. The Common Controls dependency has its own version.
+$assemblyVersion = "$version.0"
+$manifestPath = Join-Path $cache 'Mosslight.manifest'
+$manifest = [xml][IO.File]::ReadAllText((Join-Path $root 'Mosslight.manifest'))
+$manifest.DocumentElement.assemblyIdentity.SetAttribute('version', $assemblyVersion)
+$manifest.Save($manifestPath)
+
 $refs = @('System.dll','System.Core.dll','System.Drawing.dll','System.Windows.Forms.dll','System.Web.Extensions.dll','System.Device.dll','Accessibility.dll')
-$options = @('/nologo','/codepage:65001','/target:winexe','/optimize+','/platform:x64',"/out:$out\Mosslight.exe","/win32manifest:$root\Mosslight.manifest")
+$options = @('/nologo','/codepage:65001','/target:winexe','/optimize+','/platform:x64',"/out:$out\Mosslight.exe","/win32manifest:$manifestPath")
 foreach ($item in $refs) { $options += "/reference:$framework\$item" }
 foreach ($item in @('Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll')) {
     $lib = Join-Path $out $item
@@ -54,7 +61,7 @@ foreach ($item in @('Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.Wi
 $ico = Join-Path $root 'app.ico'
 if (Test-Path -LiteralPath $ico) { $options += "/win32icon:$ico" }
 $versionFile = Join-Path $cache 'Version.cs'
-[IO.File]::WriteAllText($versionFile, ('[assembly: System.Reflection.AssemblyVersion("' + $version + '.0")]'))
+[IO.File]::WriteAllText($versionFile, ('[assembly: System.Reflection.AssemblyVersion("' + $assemblyVersion + '")]'))
 & $compiler @options "$root\Host.cs" "$root\Desktop.cs" $versionFile
 if ($LASTEXITCODE -ne 0) { throw "Build failed ($LASTEXITCODE)." }
 $guide = [IO.File]::ReadAllText((Join-Path $project 'docs/guide.txt'))

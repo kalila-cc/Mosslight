@@ -3,6 +3,11 @@ const {chromium}=require('playwright-core'),{buildSync}=require('esbuild'),asser
 ;(async()=>{
  const js=buildSync({stdin:{contents:`
  import {createWorld} from './src/render/world.js'
+ import {createDepth} from './src/render/depth.js'
+ import {trainFrames} from './src/regions/track.js'
+ import {rollingStock} from './src/regions/art/railway.js'
+ import {pen} from './src/render/pen.js'
+ import {sprite} from './src/scenery/scenery.js'
  import {scenery,people,lights} from './src/simulation/data.js'
  import {scaleFor} from './src/actors/cast.js'
  import {pawCycle} from './src/actors/paws.js'
@@ -24,6 +29,61 @@ const {chromium}=require('playwright-core'),{buildSync}=require('esbuild'),asser
  }
  window.test=()=>{
   let samples=0,errors=[],steps=0
+  // Compare packed picking bits against the original opacity at pixel
+  // centres, including word boundaries and the last partial word.
+  const depth=createDepth()
+  let picks=0
+  for(const type of ['tree','flowers','lamp','bowl']){
+   const o={type,v:0,x:0,y:0,k:1,seed:78}
+   depth.prepare([o],0,{season:'spring'})
+   const {im,w,h,b}=sprite(o,'spring')
+   const alpha=im.getContext('2d').getImageData(0,0,im.width,im.height).data
+   for(let y=0;y<im.height;y++)for(let x=0;x<im.width;x++){
+    const a=(x+.5)*w/im.width-w/2,f=(y+.5)*(h+b)/im.height-h
+    const opaque=alpha[(y*im.width+x)*4+3]>=134
+    if((depth.objectAt(a,f)===o)!==opaque)throw Error('pick mask '+type+' at '+x+','+y)
+    picks++
+   }
+  }
+  // Compare visible pixels and picking at the chimney, carriage and open
+  // air beside the stack. The near platform must never be cut out.
+  const rail=document.createElement('canvas').getContext('2d',{willReadFrequently:true})
+  rail.canvas.width=rail.canvas.height=64
+  for(const town of [false,true])for(const distance of [0,712,-445])for(const daylight of [1,0]){
+   const cars=trainFrames(distance,town),head=cars[0],sky={daylight,season:'winter'}
+   rail.resetTransform()
+   const layers=rollingStock(pen(rail),cars,sky,.1,()=>{})
+   depth.prepare([],0,sky,null,layers)
+   for(const [point,solid] of [[head.point(60,135),true],[head.point(60,177),false],
+    [head.point(104,153),false],[cars[1].point(2,75),true]]){
+    const {x,y}=point
+    for(const feet of [y-1,y+360]){
+     rail.resetTransform();rail.clearRect(0,0,64,64)
+     rail.translate(32-x,32-y);rail.fillStyle='#000'
+     depth.paint(rail,feet,x,y,15,15,g=>g.fillRect(x-12,y-12,24,24))
+     const clipped=rail.getImageData(32,32,1,1).data[3]<128
+     const hidden=solid&&feet<y
+     if(clipped!==hidden||depth.covered(x,y,feet)!==hidden)errors.push(['train',town,distance,daylight,x,y,feet])
+    }
+   }
+  }
+  // A stationary engine keeps its solid contour while steam changes.
+  // Depart, then return to the same stop to exercise buffer invalidation.
+  const chimney=trainFrames(0)[0].point(60,157)
+  let paints=0
+  for(const distance of [0,0,46,0]){
+   const layers=rollingStock(pen(rail),trainFrames(distance),{daylight:1},distance?.15:0,()=>{})
+   for(const {occluder} of layers){
+    const draw=occluder.drawMask
+    occluder.drawMask=ctx=>{paints++;draw(ctx)}
+   }
+   depth.prepare([],0,null,null,layers)
+   if(depth.covered(chimney.x,chimney.y,chimney.y-1)!==(distance===0))errors.push(['stale chimney',distance])
+  }
+  if(paints!==3)errors.push(['stopped engine repainted',paints])
+  depth.prepare([])
+  const lastHead=trainFrames(-445,true)[0].point(60,135)
+  if(depth.objectAt(lastHead.x,lastHead.y))errors.push(['stale train'])
   let blocked=0
   // Hold the camera still. A resident behind an opaque canopy must not
   // affect the colour of its leaves, even with the night halo or fog.
@@ -102,7 +162,7 @@ const {chromium}=require('playwright-core'),{buildSync}=require('esbuild'),asser
     }
    }
   }
-  return {samples,blocked,steps,errors:errors.slice(0,40)}
+  return {samples,picks,blocked,steps,errors:errors.slice(0,40)}
  }`,resolveDir:root},bundle:true,write:false}).outputFiles[0].text
  const b=await chromium.launch({channel:'chrome',headless:true})
  try{

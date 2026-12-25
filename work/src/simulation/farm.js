@@ -6,6 +6,7 @@ export function localDay(ms){
  const d=new Date(ms)
  return Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000)
 }
+export const workerName=worker=>worker?.id==='farmer'?'阿葵':worker?.name||'邻居'
 export const phases=['刚播下','冒出嫩芽','长出新叶','茎叶舒展','渐渐长大','快成熟了','可以采收']
 const cycle=8
 const valid=n=>Number.isSafeInteger(n)&&n>=0
@@ -76,9 +77,9 @@ export function createFarm(saved,now){
   b.stock--
   return b.name
  }
- function sprite(id){
+ function sprite(id,opening=0){
   const b=find(id)
-  return id+':'+stage(b)+(moist(b)?':wet':'')
+  return id+':'+stage(b)+(moist(b)?':wet':opening?':dry':'')+(opening?':'+opening:'')
  }
  function serialize(){
   return {v:1,day,beds:Object.fromEntries(beds.map(({id,sown,drinks,watered,stock})=>[id,{sown,drinks,watered,stock}]))}

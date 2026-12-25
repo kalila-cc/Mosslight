@@ -58,8 +58,8 @@ export function parasol(c,season){
  const {path,line,oval,at}=pen(c),winter=season==='winter'
  oval(-3,-14,89,21,'#825b4131',null,0,-.045)
  oval(-4,-13,70,14,'#70483721')
- line('M-24 -13L-4 -149',INK,9)
- line('M-24 -13L-4 -149','#dfaa67',4.8)
+ line('M-24 -13L-4 -206',INK,9)
+ line('M-24 -13L-4 -206','#dfaa67',4.8)
  line('M-23 -24L-17 -66','#ffe2a2',1.3)
  at(8,-1,()=>deckchair(c,season),1,.025)
  at(-47,-4,()=>{
@@ -80,7 +80,7 @@ export function parasol(c,season){
    line('M-5 -12l1 5',milk,1.7)
   }
  })
- at(-8,-124,()=>canopy(c,winter),1,.14)
+ at(-7,-182,()=>canopy(c,winter),1,.14)
 }
 
 function turret(c,winter){

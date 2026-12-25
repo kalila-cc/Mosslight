@@ -1,5 +1,8 @@
+import {pennant,bunting} from './bunting.js'
+import {breeze} from './breeze.js'
 import {pen,canvas,tau} from '../render/pen.js'
 import {nib} from '../render/nib.js'
+import {rackGrip,enamelCan} from '../render/watering.js'
 
 const ink='#534438',soft='#86634a',cream='#fff7df',birch='#e5ba88',oak='#bd8762',leaf='#66744d',mint='#8eb9ab',gold='#efb654'
 function brush(c){
@@ -34,7 +37,7 @@ function flowerBox(g,side,season){
   oval(0,5,4,7,'#98b475',leaf,1.3,.31)
  },s,0,1)
 }
-function mill(g,season){
+function mill(g,season,hang){
  const {paint,trace,at,box,line,oval}=g
  // Stucco, stone footing and a curved belt course
  paint('M-62 -211 L62 -211 L103 -20 Q104 -2 0 -3 Q-103 -4 -102 -20Z','#fff1cf')
@@ -70,8 +73,7 @@ function mill(g,season){
  line('M0 -161 v20 M-10 -151 h20',soft,1.6)
  // Swallowtail pennant and overlapping clay tiles
  line('M0 -270 v-39',ink,4)
- paint('M2 -309 C20 -316 29 -297 55 -306 L43 -294 L51 -284 C26 -278 20 -296 2 -288Z',mint,1.8)
- trace('M7 -304 Q17 -306 26 -300',2,cream)
+ pennant(hang,1,-297.5,54,21,mint,true)
  oval(0,-311,5,5,gold,ink,1.8)
  for(let j=0;j<3;j++){
   const w=[89,69,44][j],y=[-188,-218,-248][j],n=[11,9,7][j]
@@ -118,13 +120,13 @@ function buildRotor(){
  oval(0,0,5,5,cream,soft,1.6)
  return im
 }
-export function sailPose(t,sky){
+export function sailPose(t,sky,o){
  if(!rotor)rotor=buildRotor()
- const wet=(sky?.kind||sky?.weather)==='rain'
- return {im:rotor,angle:.72+t*.27+(wet ? .17 : .06)*Math.sin(t*.61)}
+ const turn=o?.rotation??breeze(t,sky,o?.x,o?.y).turn
+ return {im:rotor,angle:.72+turn*.27}
 }
-export function millSails(c,t,sky){
- const {angle}=sailPose(t,sky)
+export function millSails(c,t,sky,o){
+ const {angle}=sailPose(t,sky,o)
  c.save()
  c.translate(0,-207)
  c.rotate(angle)
@@ -132,7 +134,7 @@ export function millSails(c,t,sky){
  c.restore()
 }
 
-function stall(g,season){
+function stall(g,season,hang){
  const {paint,trace,line,oval,at}=g
  // The right gable and the ends of the counter show a little of the side.
  paint('M-78 -120 L-67 -119 L-69 -4 Q-74 0 -81 -4Z',oak)
@@ -144,9 +146,13 @@ function stall(g,season){
  oval(65,-21,5,2,oak,soft,1.1,-.13)
  // A loose string of flags hangs behind the produce.
  line('M-72 -103 Q-13 -74 71 -102',soft,1.7)
- for(const [x,y,k,a,f] of [[-51,-95,1.03,.3,gold],[-27,-90,.82,.12,cream],[-6,-88,.9,-.05,'#e99374'],[19,-90,.98,-.22,cream],[42,-94,.8,-.3,gold]]){
-  at(x,y,()=>paint('M-7 0 Q0 2 7 0 L-1 12Z',f,1.3),k,a)
- }
+ const paper=[gold,cream,'#e99374',cream,gold].map((fill,i)=>{
+  const t=(i+1)/6,u=1-t,k=[1.03,.82,.9,.98,.8][i]
+  const x=-72*u*u-26*u*t+71*t*t,y=-103*u*u-148*u*t-102*t*t
+  const angle=Math.atan2(29*u-28*t,59*u+84*t)
+  return {x,y,angle,fill,cut:.62,sx:k*.71,sy:k*.58,tip:-1}
+ })
+ bunting(hang,paper,true)
  // A shallow tomato flat, a deeper carrot crate and a willow bowl.
  at(-55,-42,()=>{
   paint('M-27 -17 L24 -20 L28 14 L-27 17Z','#a16d50',1.7)
@@ -215,47 +221,44 @@ function stall(g,season){
 }
 
 function watering(g,v){
- const {paint,trace,oval,at}=g
- const enamel=v===1?'#aac4d0':'#a1cab9',shade=v===1?'#7896ab':'#72a69b'
- // The far handle tucks behind the lip. A worn wooden grip follows its bend.
- for(const d of ['M-23 -30 C-52 -41 -54 -12 -24 -12','M-25 -37 C-30 -67 9 -81 13 -39']){
-  trace(d,7.5)
-  trace(d,3.8,enamel)
+ const {c,paint,trace,oval,at,line}=g
+ // Feet rest on the same patch of grass even when the can is out.
+ oval(1,-4,54,8,'#6c513126')
+ for(const [x,y,k] of [[-37,-12,.83],[38,-11,.85],[-42,-1,1],[41,.5,1]]){
+  at(x,y,()=>{
+   paint('M-4 -17 L-5 -1 Q.5 1.5 5 -.3 L4 -17Z',oak,1.66)
+   trace('M-2 -10 l-.44 6',1.13,soft)
+  },k)
  }
- paint('M-20 -61 Q-14 -70 -4 -69 Q0 -67 -3 -62 Q-11 -61 -15 -56 Q-19 -55 -20 -61Z',birch,1.8)
- trace('M-16 -61 Q-12 -65 -7 -65 M-42 -27 Q-40 -30 -36 -30',1.55,cream)
- // Flared spout and perforated brass rose
- paint('M9 -25 Q21 -23 39 -47 L44 -42 Q33 -24 14 -9Z',enamel)
- trace('M20 -24 Q29 -29 37 -40',1.6,cream)
- paint('M35 -44 Q38 -50 40 -54 Q49 -55 54 -41 Q49 -38 41 -38Z',birch,1.8)
- paint('M40 -54 C43 -63 60 -45 54 -41 Q48 -40 40 -54Z','#ffe4ac',1.65)
- trace('M45 -53 l1 1 M49 -51 l1 1 M49 -47 l1 1 M52 -46 l1 1',1.45,soft)
- // Rounded enamel belly, rolled foot and a dark opening inside the rim
- paint('M-26 -39 Q-26 -33 -29 -24 Q-32 -14 -27 -6 C-23 1 9 1 15 -7 Q20 -15 16 -28 Q14 -35 14 -40Z',enamel)
- paint('M10 -35 Q14 -10 0 -7 Q-14 -4 -27 -9 C-22 0 10 -1 14 -8 Q20 -17 13 -36Z',shade,0)
- trace('M-27 -9 Q-12 -2 12 -9',1.4,'#527971')
- paint('M-27 -38 C-27 -47 14 -49 15 -40 C16 -31 -25 -30 -27 -38Z','#d6e6cd',1.95)
- paint('M-23 -38 Q-22 -42 -6 -42 Q10 -43 11 -40 C11 -35 -20 -33 -23 -38Z','#507a74',1.3)
- trace('M-17 -37 Q-9 -40 3 -39',1.55,'#92c5bf')
- trace('M-22 -30 Q-25 -25 -24 -19 M-23 -16 l.6 1.7 M-19 -27 l-.6 2',2,cream)
- at(-7,-20,()=>{
-  for(let i=0;i<6;i++)at(0,0,()=>oval(0,-5,2.5,4-i%2*.6,cream,null,0,.11),1,i*tau/6)
-  oval(0,0,3.1,2.7,gold,'#ae7645',1,-.18)
- },1,-.2,.92)
- // Folded seed packet leaning against the near side
- at(26,-10,()=>{
-  paint('M-13 -16 Q-1 -14 12 -17 L11 -6 Q11 4 14 12 L6 14 Q-4 13 -12 15 Q-10 1 -13 -16Z','#ffefc5',1.85)
-  paint('M9 -12 Q8 2 13 11 L8 13 Q10 6 7 2Z','#e8c28b',0)
-  paint('M-14 -17 Q-3 -15 12 -18 L13 -12 Q4 -9 -13 -11Z','#ee9978',1.5)
-  trace('M-10 -14 l7 .5 M-6 10 L4 9',1.45,soft)
-  paint('M-1 2 Q-8 3 -9 -5 Q-2 -6 -1 2Z','#b4c783',1.2,leaf)
-  paint('M-1 1 Q0 -7 7 -7 Q7 0 -1 1Z','#94b475',1.2,leaf)
-  trace('M-1 6 Q-2 2 1 -1',1.45,leaf)
- },1,.21)
+ paint('M-51 -21 L51 -19 L52 -9 Q4 -7 -53 -10Z','#b58257',1.78)
+ paint('M-53 -15 L-48 -32 Q-14 -34 47 -31 L53 -14 Q19 -12 -53 -15Z','#e5b882',1.78)
+ trace('M-51 -23 Q-15 -25 49 -22',1.17,'#b28255')
+ trace('M-47 -16 Q-1 -14 49 -15 M-29 -26 l17 -.7',1.42,cream)
+ for(const x of [-42,42])oval(x,-11.7,1.35,1.27,soft)
+ // Clay pot, little hand shovel, and a folded packet of seeds.
+ at(-36,-21,()=>{
+  at(3,-14,()=>{
+   paint('M-2 4 L-2 -13 L2 -13 L2 4Z','#c6925b',1.31)
+   paint('M-4 -15 Q-7 -21 .5 -21 Q7 -20 4 -15 L2 -12 H-2Z','#95aaa0',1.54)
+   line('M-1.5 -18 L1.7 -18',cream,1.67)
+   paint('M-4 -2 Q0 -4 4 -1 L6 10 L-6 10Z','#8eaaa5',1.34)
+  },.93,.28)
+  for(const d of [-1,1])at(-2,-10,()=>paint('M0 2 Q-9 -1 -8 -11 Q-2 -9 0 2Z','#9fbb77',1.42,leaf),d,.23,1)
+  paint('M-10 -12 L-7 0 Q1 3 8 0 L10 -12Z','#cf825e',1.61)
+  paint('M-12 -13 Q3 -15 12 -13 L11 -9 Q-2 -7 -12 -9Z','#eca67d',1.51)
+  trace('M-5 -6 l.5 3',1.25,cream)
+ })
+ oval(0,-18,13.2,2.5,'#80593952')
+ if(v!=='empty')enamelCan(c,rackGrip.x,rackGrip.y)
+ at(37,-18,()=>{
+  paint('M-10 -14 Q-1 -11 8 -14 L9 0 Q-2 2 -9 0Z','#fff1cb',1.49)
+  paint('M-10 -17 Q-1 -15 8 -17 L8 -12 Q0 -10 -10 -12Z','#df9065',1.27)
+  paint('M-1 -2 Q-6 -2 -6 -7 Q-2 -7 -1 -2 Q0 -8 5 -8 Q4 -3 -1 -2Z','#a2bd79',1,leaf)
+ },1,-.13)
 }
-export function farmProp(c,type,v,seed,season='spring'){
+export function farmProp(c,type,v,seed,season='spring',hang){
  const g=brush(c)
- if(type==='mill')mill(g,season)
- if(type==='stall')stall(g,season)
+ if(type==='mill')mill(g,season,hang)
+ if(type==='stall')stall(g,season,hang)
  if(type==='watering')watering(g,v)
 }

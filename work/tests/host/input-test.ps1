@@ -37,7 +37,7 @@ class Program {public static void Log(string s){throw new Exception(s);}}
 class DesktopSurface {
     public bool IsDesktop(Point p,bool rejectIcon){
         if(p.X==900&&rejectIcon)Thread.Sleep(90);
-        return p.X>=0 && p.X<1000 && !(rejectIcon && p.X==500);
+        return p.X>=0 && p.X<1000 && p.Y>=0 && p.Y<760 && !(rejectIcon && p.X==500);
     }
     public Point PointToClient(Point p){return new Point(p.X-10,p.Y-20);}
 }
@@ -51,11 +51,11 @@ class Test {
         for(int i=0;i<250 && !condition();i++){Application.DoEvents();Thread.Sleep(5);}
         Require(condition(),"Timed out");
     }
-    static void Mouse(int msg,int x,bool consumed=false,bool pump=true,short ticks=0){
+    static void Mouse(int msg,int x,bool consumed=false,bool pump=true,short ticks=0,int y=50){
         var data=Marshal.AllocHGlobal(32); // x64 MSLLHOOKSTRUCT
         try{
             Marshal.Copy(new byte[32],0,data,32);
-            Marshal.WriteInt32(data,0,x);Marshal.WriteInt32(data,4,50);
+            Marshal.WriteInt32(data,0,x);Marshal.WriteInt32(data,4,y);
             Marshal.WriteInt16(data,10,ticks); // signed high word of mouseData
             bool taken=Native.Hook(0,new IntPtr(msg),data)!=IntPtr.Zero;
             Require(taken==consumed,"wrong Explorer routing: "+msg+" x="+x+" ticks="+ticks);
@@ -110,15 +110,20 @@ class Test {
         Mouse(D,40,true);Mouse(U,400,true);
         Check(events.Count==1 && events[0].type=="drag" && events[0].end,"open: fast drag with only release");
         Mouse(D,40,true);Mouse(M,80);Mouse(M,1100);Mouse(U,1200,true);
-        Check(events.Count==2 && events[1].cancel && events[1].end,"cancel on leaving desktop");
+        Check(events.Count==2 && events[1].cancel && events[1].end && !events[1].revert,"interrupt on leaving desktop");
+        Mouse(D,40,true);Mouse(M,65,y:743);Mouse(M,65,y:775);Mouse(M,100,y:701);Mouse(U,100,true,y:699);
+        Check(events.Count==2 && events[1].end && events[1].cancel && !events[1].revert &&
+            events[1].x==events[0].x && events[1].y==482,"taskbar ends drag at the last desktop point without a click on re-entry");
+        Mouse(D,40,true);Mouse(U,40,true,y:775);
+        Check(events.Count==0,"a release on the taskbar cannot trigger a click");
         Mouse(D,40,true);Mouse(M,80);Mouse(R,80);Mouse(U,80,true);
-        Check(events.Count==2 && events[1].cancel,"cancel on right click");
+        Check(events.Count==2 && events[1].cancel && events[1].revert,"right click requests rollback");
         Mouse(D,900);Mouse(U,900);Thread.Sleep(100);
         Check(events.Count==0,"slow Explorer hit test passes through");
         Mouse(D,40,true);Mouse(M,80);Mouse(M,150,false,false);
         player.SetInteractive(false);Mouse(U,80,true);
         Wait(()=>Native.Hook==null);
-        Check(events.Count==2 && events[1].cancel,"close during drag, ignore queued moves, remove hook");
+        Check(events.Count==2 && events[1].cancel && !events[1].revert,"close during drag, ignore queued moves, remove hook");
         Raw(1,40);Raw(2,110);
         Check(events.Count==0,"back to native selection");
         Native.Fail=true;bool failed=false;

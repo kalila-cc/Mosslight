@@ -72,6 +72,26 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
   await dial.focus();await p.keyboard.press('End');await selected(23)
   await p.keyboard.press('Enter');await dial.waitFor({state:'detached'})
   assert.match(await p.locator('#clock .digits').innerText(),/^23:00$/)
+  // Keep the real timer fixed so an ordinary 1 Hz tick cannot hide a
+  // missing update on the very frame the dial commits.
+  await p.addInitScript(()=>{
+   const now=new Date(2026,5,22,20).getTime()
+   Date.now=()=>now
+   localStorage.setItem('mosslight.play.1',JSON.stringify({
+    version:1,life:{at:now},hero:'lang',settings:{season:'summer',mode:'real'},
+    surprises:{next:now+500000,event:{kind:'lights',id:'lang',start:now-5000}}
+   }))
+  })
+  await p.reload()
+  await p.locator('#clock').waitFor()
+  const visit=()=>p.evaluate(()=>{send({type:'command',command:'save'});return save.surprises})
+  const {next,event}=await visit()
+  assert.equal(event.kind,'lights')
+  await p.keyboard.press('t');await dial.waitFor();await dial.focus()
+  for(const key of ['Home','PageUp','PageUp'])await p.keyboard.press(key)
+  await selected(12);await p.keyboard.press('Enter');await dial.waitFor({state:'detached'})
+  assert.deepEqual(await visit(),{next,event:null})
+  console.log('Daylight cleared the active fireflies on clock confirmation')
   assert.deepEqual(errors,[])
   console.log('Passed desktop clicks, wheel, cancelled drag, commit, preserved camera and Enter')
  }finally{await b.close()}

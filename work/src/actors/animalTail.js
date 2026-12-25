@@ -6,17 +6,17 @@ import {mix,ease} from './animalRig.js'
 // Sweep a brush of varying diameter along a projected tail. Colour bands
 // are cut across the same normal as the contour, even on a tight turn.
 function plume(c,s,x,y,wag,lift){
- const fox=s==='fox',ring=s==='raccoon',plush=fox||ring||s==='snow',long=fox||ring
+ const fox=s==='fox'||s==='collie',ring=s==='raccoon'||s==='panda',plush=fox||ring||s==='snow',long=fox||ring||s==='otter'||s==='ferret'
  const color=s==='cat'?'#f3d6a7':s==='tux'?'#736961':base[s]
- const length=long?44:34,reach=-length*x,lateral=y*(7+wag*6),rear=ease((.08-y)/.89)
- const widths=fox?[6,10,13.7,14.5,11.5,6,1.2]:ring?[7,10.8,12,12.6,11,9,5.6]:
+ const length=s==='panda'?51:long?44:34,reach=-length*x,lateral=y*(7+wag*6),rear=ease((.08-y)/.89)
+ const widths=s==='otter'?[8,8,7,6.7,5.8,4,1.7]:s==='panda'?[7,11,13,13.3,13,12,7]:fox?[6,10,13.7,14.5,11.5,6,1.2]:ring?[7,10.8,12,12.6,11,9,5.6]:
   plush?[6.3,8.3,9.5,10,10.8,9.4,6]:[5.4,6.3,6.9,7.1,7.3,7.2,5.2]
  const points=[]
  for(let i=0;i<=18;i++){
   const u=i/18,j=Math.min(5,Math.floor(u*6))
   const flick=(lift+wag*.45)*u*u
   const foot=long?1.24*u-.24*u*u:1.5*u-.7*u**4
-  const profile=(long?11*u-35*u*u:-5*u-26*u*u)+flick*4-6*u*y+5*x*x*Math.sin(Math.PI*u)
+  const profile=(s==='otter'||s==='panda'?25*u-16*u*u:long?11*u-35*u*u:-5*u-26*u*u)+flick*4-6*u*y+5*x*x*Math.sin(Math.PI*u)
   points.push({x:reach*foot+lateral*Math.sin(u*1.88)+flick*3*y+rear*7*Math.sin(u*3.25),
    y:mix(profile,-u*(long?26:24)-4*u*u+1.3*flick,rear),
    r:mix(widths[j],widths[j+1],u*6-j)*(1-.1*rear)})
@@ -40,7 +40,7 @@ function plume(c,s,x,y,wag,lift){
  }
  c.fillStyle=color;c.fill(outline)
  c.save();c.clip(outline)
- if(fox||s==='cat'){
+ if(fox||s==='cat'||s==='tabby'){
   const i=fox?12:14
   c.fillStyle=fox?ivory:cream;c.beginPath()
   c.moveTo(...rail(i,1))
@@ -50,10 +50,10 @@ function plume(c,s,x,y,wag,lift){
   for(let j=18;j>=i;j--)c.lineTo(...rail(j,1.6))
   c.fill()
  }
- if(ring||s==='cat')for(const i of (ring?[4,9,15]:[6,10])){
+ if(ring||s==='cat'||s==='tabby')for(const i of (ring?[4,9,15]:[6,10])){
   c.beginPath();c.moveTo(...rail(i,1.25))
   c.quadraticCurveTo(...rail(i-1,0),...rail(i,-1.25))
-  c.lineWidth=ring?5.3:1.7;c.strokeStyle=ring?'#736a60':'#c39869';c.stroke()
+  c.lineWidth=s==='panda'?7: ring?5.3:s==='tabby'?3.3:1.7;c.strokeStyle=s==='panda'?'#f5b77a':ring?'#736a60':s==='tabby'?'#b77549':'#c39869';c.stroke()
  }
  c.restore()
  c.lineJoin=c.lineCap='round';c.strokeStyle=ink;c.lineWidth=1.88;c.stroke(outline)
@@ -98,25 +98,28 @@ function curl(c,s,x,lag){
 export function animalTail(c,s,rig){
  const {at,oval}=pen(c),{paint,trace}=nib(c,ink)
  const {hip,cx,cy,trail,flick,turn,stand}=rig
- const x=rig.x,y=rig.y
+ // In a shared seat the brush turns behind the hips. Keep the root
+ // attached to the rump while projecting the tip out of the neighbour's lap.
+ const x=rig.x,y=rig.y,reach=x*(1-.77*(rig.tuck||0))
  const lag=.42*trail+.34*flick-1.9*turn
- const fluffy=s==='bun'||s==='bear'||s==='dog',rear=ease((.18-y)/1.12)
+ const fluffy=s==='bun'||s==='bear'||s==='dog'||s==='cub'||s==='fawn',rear=ease((.18-y)/1.12)
  const rootX=mix(hip.x-10*x,cx-14*x,rear)
  const rootY=mix(cy-(fluffy?21:25),cy-16,rear)+.8*flick
  at(rootX,rootY,()=>{
   if(s==='mouse'){
-   const q=-x*37+(17+lag*11)*y
+   const q=-reach*37+(17+lag*11)*y
    c.beginPath();c.moveTo(0,0)
    c.bezierCurveTo(q*.14+8*y,14,q-8*y,24,q*1.16,9)
    c.bezierCurveTo(q*1.32,-2+lag*9,q*.9,-5+lag*9,q,4+lag*9)
    c.strokeStyle=ink;c.lineWidth=2.09;c.stroke()
   }else if(fluffy){
    at(-x*8,1,()=>{
-    if(s==='bear')oval(0,0,8.3,7.6,'#f0d4b3',ink,1.9)
+    if(s==='fawn')paint('M6 3 Q-5 8 -10 -10 Q5 -12 8 -3',ivory,1.83)
+    else if(s==='bear'||s==='cub')oval(0,0,8.3,7.6,s==='cub'?base.cub:'#f0d4b3',ink,1.9)
     else paint('M-8 4 Q-14 -3 -8 -7 Q-6 -13 0 -10 Q7 -14 9 -6 Q14 -2 9 4 Q7 9 2 8 Q-6 11 -8 4Z',base[s],1.86)
    },s==='dog'?.88:1,.25*lag)
   }else if(s==='squirrel'||s==='pup'){
-   curl(c,s,x,lag)
-  }else plume(c,s,x,y,lag,flick)
+   curl(c,s,reach,lag)
+  }else plume(c,s,reach,y,lag,flick)
  },1,lag*.11*stand)
 }

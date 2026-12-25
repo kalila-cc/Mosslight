@@ -7,13 +7,14 @@ const source=buildSync({stdin:{resolveDir:root,contents:`
  export {animalRig,duckSteps} from './src/actors/animalRig.js'
  export {headView} from './src/actors/animalHead.js'
  export {residentRig} from './src/actors/residentRig.js'
+ export {streamEnds,canInHand,rackGrip} from './src/render/watering.js'
  export {trackSteps} from './src/actors/motion.js'
  export {people} from './src/simulation/data.js'
  export {pawCycle} from './src/actors/paws.js'
  export {hash} from './src/render/pen.js'
  export {scaleFor} from './src/actors/cast.js'
 `},bundle:true,format:'iife',globalName:'town',write:false}).outputFiles[0].text
-const {animalRig,duckSteps,headView,residentRig,trackSteps,stridePose,people,hash,pawCycle,scaleFor}=vm.runInNewContext(source+';town')
+const {animalRig,duckSteps,headView,residentRig,streamEnds,canInHand,rackGrip,trackSteps,stridePose,people,hash,pawCycle,scaleFor}=vm.runInNewContext(source+';town')
 let sequences=0,frames=0,minimum=Infinity
 for(const p of people.filter(a=>a.species!=='human')){
  for(const fps of [15,24,30,45,60]){
@@ -292,7 +293,8 @@ for(const p of residents)for(const dir of [-1,1])for(const held of [-1,0,1]){
   a.moving=false
   a.dir=dir
   a.state=task==='gift'?'chat':'idle'
-  a.action=task==='gift'?'送出小礼物':'给花圃浇水'
+  a.action=task==='gift'?'送出小礼物':'提着浇水壶'
+  if(task==='water')a.watering={stage:'carry',dir,hand:held?-held:dir}
   if(task==='gift')opts.onGiftHand=()=>{}
   let prev
   for(let frame=1;frame<=36;frame++){
@@ -309,6 +311,33 @@ for(const p of residents)for(const dir of [-1,1])for(const held of [-1,0,1]){
  }
 }
 console.log('Verified watering and gift gestures',{taskFrames})
+
+// Contact stays continuous when the cached shelf sprite gives the can
+// to a hand. Test both ends of the shelf, both diagonals and all slots.
+for(const dir of [-1,1])for(const id of ['farmer','gardener']){
+ const a={id,species:'human',moving:false,state:'idle',dir,action:'给胡萝卜浇水'}
+ const rig=()=>residentRig(a,0,0,{},null)
+ assert(!rig().arms.some(arm=>arm.task==='water'),'a label cannot create a can')
+ for(const stage of ['put','take']){
+  for(const progress of [.475,.48,.52,.525]){
+   const w=a.watering={stage,dir,hand:-dir,x:dir*34,y:-17,progress,time:progress*1.55}
+   const arm=rig().arms.find(p=>p.task==='water')
+   assert.equal(!!arm.can,canInHand(w))
+   assert(Math.hypot(arm.hand.x-w.x-rackGrip.x,arm.hand.y-w.y-rackGrip.y)<.01,'grip misses rack')
+  }
+ }
+ for(const offset of [54,81,108])for(let j=0;j<=180;j++){
+  const p=j/180,w=a.watering={stage:'pour',dir,hand:-dir,x:dir*offset,y:-18,progress:p,time:p*5.6}
+  const arm=rig().arms.find(p=>p.can)
+  assert(arm&&!arm.grip)
+  assert.equal(arm.hand.x,arm.can.x)
+  if(!arm.can.flow)continue
+  const {x,y,endX,endY}=streamEnds(arm.can)
+  assert((endX-x)*dir>10 && endY-y>1,'water must fall in front of the spout')
+  assert(Math.abs(endX-w.x)<40 && endY-w.y<-23 && endY-w.y>-30,'missed the front row')
+ }
+}
+console.log('Checked rack, hand and watering can contacts')
 
 // Rotate on both diagonals and through the rear seam. Check actual world
 // contacts (not just the nominal cycle), joint chains, and face visibility.

@@ -20,6 +20,8 @@ const coats={
  mouse:'M-19 -45 Q-30 -40 -29 -28 Q-34 -19 -30 -12 Q-24 -2 -14 -4 Q-6 -1 3 -3 Q11 1 17 -4 Q35 -5 27 -31 Q28 -40 20 -46',
  duck:'M-23 -47 Q-29 -45 -31 -37 Q-36 -37 -40 -42 Q-41 -32 -34 -28 C-37 -9 -15 -2 3 -5 Q33 -5 31 -25 Q32 -36 21 -47'
 }
+const contours={otter:'mouse',tabby:'tux',panda:'raccoon',collie:'snow',fawn:'fox',ferret:'fox',cub:'bear'}
+for(const [species,shape] of Object.entries(contours))coats[species]=coats[shape]
 export function duckCrown(c){
  const d='M-23 -45 C-30 -53 -28 -73 -12 -78 Q-9 -79 -3 -79 Q-10 -88 -4 -87 Q1 -87 4 -81 Q8 -88 12 -85 Q14 -83 10 -78 C26 -74 34 -51 22 -43'
  pen(c).path(d+' Q3 -31 -19 -40Z',base.duck,null)
@@ -44,23 +46,37 @@ export function tail(c,s,t,wag,g){
  const {path,at,oval}=pen(c),{trace,paint}=nib(c,ink),body=base[s]
  const motion=g?g.trail*(s==='squirrel'?.085:.14)+g.flick*(s==='dog'?.18:.038):Math.sin(t*(wag?6.4:2.15))*(wag?.24:.09)
  at(-22+(g?.sway||0),-12+(g?g.bob-2*g.w:0),()=>{
-  if(s==='cat'||s==='snow'){
+  if(s==='panda'){
+   const ribbon='M4 -19 C-26 -13 -38 -10 -44 -15 C-62 -19 -65 1 -47 6 Q-16 16 11 2'
+   paint(ribbon,body,1.98)
+   c.save();c.clip(new Path2D(ribbon))
+   trace('M-46 -20 Q-39 -7 -46 9 M-33 -14 Q-24 -6 -30 10 M-19 -19 Q-10 -4 -15 10',7.6,'#f5b77a')
+   c.restore();trace(ribbon,1.98)
+  }else if(s==='otter'||s==='ferret'){
+   paint('M3 -19 Q-12 -8 -28 -6 C-42 -5 -40 4 -26 5 Q-13 9 6 3',body,1.91)
+  }else if(s==='tabby'){
+   const curl='M2 7 C-19 6 -36 -12 -28 -35 Q-24 -46 -15 -41 C-8 -37 -17 -28 -14 -21 Q-11 -12 1 -12'
+   paint(curl,body,1.9);c.save();c.clip(new Path2D(curl))
+   trace('M-30 -21 Q-25 -19 -12 -22 M-28 -10 Q-21 -10 -9 -16',4,'#bc7744')
+   path('M-30 -33 Q-25 -30 -13 -33 L-6 -45 H-30Z',ivory,null)
+   c.restore();trace(curl,1.9)
+  }else if(s==='cat'||s==='snow'){
    const d='M-2 4 Q-15 2 -18 -7 L-21 -4 L-22 -12 C-28 -14 -22 -30 -18 -30 L-17 -28 Q-7 -34 -6 -23 L-4 -24 Q-2 -18 -7 -15 Q-6 -9 4 -13'
    paint(d,s==='cat'?'#f3d8a4':body)
    if(s==='cat'){
     path('M-22 -19 Q-19 -31 -17 -28 Q-9 -31 -7 -24 Q-14 -21 -22 -19',cream,null)
     trace('M-21 -15 Q-16 -15 -12 -19 M-17 -9 Q-13 -9 -9 -13',1.8,'#bd9664')
    }
-  }else if(s==='dog'||s==='bun'||s==='bear'){
+  }else if(s==='dog'||s==='bun'||s==='bear'||s==='cub'||s==='fawn'){
    if(s==='dog')paint('M-9 2 Q-21 4 -20 -3 Q-24 -9 -18 -10 Q-15 -16 -8 -10 L-2 -3',body)
    else paint('M-7 3 Q-17 4 -17 -2 Q-22 -10 -15 -12 Q-10 -17 -5 -12 Q0 -10 -1 -4',body)
   }else if(s==='tux'||s==='pup'){
    paint('M1 4 C-23 5 -31 -17 -21 -25 Q-15 -32 -8 -25 Q-1 -22 -5 -15 Q-8 -11 -13 -16 Q-14 -8 8 -10',s==='pup'?'#f9e5c0':'#6d6963')
    if(s==='pup')trace('M-13 -16 Q-18 -15 -18 -10',1.6)
-  }else if(s==='raccoon'||s==='fox'){
+  }else if(s==='raccoon'||s==='fox'||s==='collie'){
    const d='M4 5 C-13 13 -37 3 -41 -18 L-37 -15 L-39 -29 Q-28 -20 -21 -23 L-22 -25 Q-12 -27 -5 -19 L4 -15'
    paint(d,body)
-   if(s==='fox')path('M-40 -16 L-36 -13 L-38 -26 Q-30 -20 -24 -22 L-27 -14 L-21 -14 L-29 -7 L-22 -5 L-24 1 Q-36 -3 -40 -16',ivory,null)
+   if(s==='fox'||s==='collie')path('M-40 -16 L-36 -13 L-38 -26 Q-30 -20 -24 -22 L-27 -14 L-21 -14 L-29 -7 L-22 -5 L-24 1 Q-36 -3 -40 -16',ivory,null)
    else trace('M-29 -20 Q-33 -15 -33 -9 M-18 -20 Q-22 -13 -21 -1 M-9 -16 Q-12 -7 -8 4',6.1,'#736a60')
   }else if(s==='squirrel'){
    paint('M5 5 C-42 15 -62 -31 -42 -54 Q-25 -72 -11 -56 Q-2 -44 -13 -37 Q-21 -31 -28 -43 Q-33 -25 -9 -27 L4 -25',body)
@@ -74,7 +90,7 @@ export function tail(c,s,t,wag,g){
 
 // Tuck the band under the jaw. The running head lowers towards the
 // forepaws, so less of the cloth is visible as the shoulders lift.
-const mufflers={cat:'#e68d73',dog:'#80abab',bun:'#e9a1a1',pup:'#bf7561',tux:'#d49a54',snow:'#91adc4'}
+const mufflers={ferret:'#9ab1ba',collie:'#c67765',tabby:'#6c9990',cat:'#e68d73',dog:'#80abab',bun:'#e9a1a1',pup:'#bf7561',tux:'#d49a54',snow:'#91adc4'}
 export function neckBand(c,s,season,neck){
  const winter=season==='winter'
  if(!mufflers[s]||!winter&&s!=='dog'&&s!=='pup')return

@@ -230,7 +230,7 @@ function soil(g,r,wet){
 }
 export function drawBed(c,v,seed,season='spring'){
  c.save()
- const [type,day,rain]=String(v).split(':'), d=clamp(+day|0,0,6),wet=rain==='wet'
+ const [type,day,rain,opening]=String(v).split(':'), d=clamp(+day|0,0,6),wet=rain==='wet'
  const g=pen(c),{oval,line,at}=g,r=random(hash('plot'+seed))
  // All growth stages share the same ground plane, holes and label.
  const side=r()<.5?-1:1
@@ -254,7 +254,7 @@ export function drawBed(c,v,seed,season='spring'){
    }
   }
  }
- if(season==='winter')coldFrame(g,type,random(hash('frost'+seed)))
+ if(season==='winter')coldFrame(g,type,random(hash('frost'+seed)),(+opening||0)/6)
  const postX=side*(92+r()*14),postY=-12-r()*12,scale=.88+r()*.15,tilt=(r()-.5)*.4
  if(season!=='winter'){
   for(const sign of [-1,1]){
@@ -272,22 +272,32 @@ export function drawBed(c,v,seed,season='spring'){
 }
 
 // Keep the crop and growth visible under a translucent winter cover.
-function coldFrame(g,type,r){
+function coldFrame(g,type,r,open){
  const {path,line,at,oval}=g
  const ridge=type==='corn'?-184:type==='tomato'?-163:-140-r()*6,edge='#866d51'
  // A bamboo ridge and bowed hoops share the same apex. The ends taper
  // toward the far row and flare a little toward the near corners.
- const roof='M-103 -94 Q-104 '+ridge+' -96 '+ridge+' H96 Q104 '+ridge+' 103 -94 L124 -19 H-124Z'
+ // Roll up the near sheet before a hand or the stream reaches the plants.
+ const lip=-19-49*open,width=124-13.72*open
+ const roof='M-103 -94 Q-104 '+ridge+' -96 '+ridge+' H96 Q104 '+ridge+' 103 -94 L'+width+' '+lip+' H'+(-width)+'Z'
  path(roof,'#b5e5fd42',edge,1.7)
- line('M-120 -18 H120 M-98 '+(ridge+21)+'H98','#fcfaffb3',3)
+ line('M'+(4-width)+' '+(lip+1)+' H'+(width-4)+' M-98 '+(ridge+21)+'H98','#fcfaffb3',3)
  for(const s of [-1,1])at(0,0,()=>{
   const end='M96 '+ridge+' Q119 '+ridge+' 124 -19 L103 -94 Q104 '+ridge+' 96 '+ridge+'Z'
   path(end,'#b5d9e999',edge,1.65)
  },s,0,1)
- for(const x of [-124,-65,0,65,124]){
+ // Leave the middle bay clear so the spout can reach the roots.
+ for(const x of [-124,-61,61,124]){
   const rib='M'+(x*.775)+' '+ridge+' Q'+[x*.953,ridge+2,x,-19].join(' ')
   line(rib,edge,4.2);line(rib,'#fff6db',2.1)
   oval(x,-18,4,3,'#b78b64',edge,1.5)
+ }
+ if(open>0){
+  const roll='M'+(-width)+' '+lip+' Q-30 '+(lip+4)+' '+width+' '+lip
+  line(roll,edge,3.2+6*open)
+  line(roll,'#c2e1da',1.4+5.5*open)
+  line(roll,'#f9fff6',1.64)
+  for(const d of [-1,1])line('M'+(d*58)+' '+(lip-4)+' l.2 10',edge,2.35)
  }
  line('M-96 '+ridge+'H96',edge,4.3)
  line('M-96 '+ridge+'H96','#ffeec8',2.3)

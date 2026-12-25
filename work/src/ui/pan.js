@@ -1,3 +1,9 @@
+// Pointer capture can keep sending coordinates over the taskbar or
+// another monitor. End the drag before applying an out-of-window sample.
+export function inViewport(x,y){
+ return x>=0&&y>=0&&x<innerWidth&&y<innerHeight
+}
+
 // Window and desktop share a gesture. Once movement passes the threshold,
 // returning to the press point still ends a drag rather than tapping there.
 export function bindPan(el,m,scene,interact,notify) {
@@ -30,13 +36,14 @@ export function bindPan(el,m,scene,interact,notify) {
  })
  el.addEventListener('pointermove',e=>{
   if(press?.id===e.pointerId){
-   if(!(e.buttons&1))finish()
+   if(!(e.buttons&1)||!inViewport(e.clientX,e.clientY))finish()
    else move(e.clientX,e.clientY)
   }
   scene.pointer(e.clientX,e.clientY)
  })
  el.addEventListener('pointerup',e=>{
   if(e.button!==0||press?.id!==e.pointerId)return
+  if(!inViewport(e.clientX,e.clientY))return finish()
   move(e.clientX,e.clientY)
   const tap=!m.dragging
   finish()
@@ -55,6 +62,7 @@ export function bindPan(el,m,scene,interact,notify) {
   if(d.cancel||m.panel||!m.desktop||!m.deck){finish();return}
   const {startX,startY,x,y}=d
   if(![startX,startY,x,y].every(Number.isFinite))return
+  if(!inViewport(x,y))return finish()
   if(!press||press.startX!==startX||press.startY!==startY){
    finish()
    if(document.elementFromPoint(startX,startY)!==el)return

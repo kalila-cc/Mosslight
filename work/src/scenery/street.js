@@ -1,4 +1,5 @@
 import {pen,random} from '../render/pen.js'
+import {bunting} from './bunting.js'
 import {stringLayout} from '../simulation/lighting.js'
 import {drift} from './seasonalDetails.js'
 import {chime,sprig} from './festoon.js'
@@ -6,9 +7,9 @@ import {chime,sprig} from './festoon.js'
 const ink='#584439',edge='#7e6049',ivory='#fff4d5',brass='#dca754'
 const fabric=['#e88665','#ffe1a5','#82b6ab','#f2bd5d','#e29b83','#a3b87d']
 
-export function flags(c,seed,season){
+export function flags(c,seed,season,hang,v){
  const g=pen(c),{at,path,oval,line}=g,r=random(seed+1087)
- const {left,mid,right,ornaments}=stringLayout(seed)
+ const {left,mid,right,ornaments}=stringLayout(seed,v)
  for(const [x,y] of [[-190,left],[190,right]]){
   const top=y-8,lean=r()*4-2
   oval(x+1,-1,11,3,'#8453342b')
@@ -24,23 +25,22 @@ export function flags(c,seed,season){
   })
  }
  line('M-190 '+left+' Q0 '+mid+' 190 '+right,ink,1.9)
+ const cloth=[]
  for(const [i,{x,y,angle,bulb}] of ornaments.entries()){
-  at(x,y,()=>{
-   if(bulb){
+  if(bulb){
+   at(x,y,()=>{
     oval(0,1,3.2,2.2,edge)
     oval(0,6,4.4,5.2,'#ffea9e',edge,1.28);oval(-1.5,5,1.3,1.9,'#fffdeb')
-    return
-   }
-   const tilt=r()*4,cut=r(),fill=fabric[(Math.floor(i/2)+seed)%fabric.length]
-   const tail=cut<.31?' Q8 11 9 18 L-1 14 L-10 20 Q-7 8 -10 0':
-    cut<.47?' Q10 9 4 14 Q-7 22 -10 0':' Q3 9 '+(tilt-4)+' 22 Q-5 14 -10 0'
-   path('M-10 0 Q0 2 10 0'+tail+'Z',fill,edge,1.46)
-   line('M-7 2 Q1 4 7 2 M-6 6 l1.6 3','#fff4d2af',1.53)
-  },bulb?1:.87+r()*.14,bulb?0:angle,bulb?1:.76+r()*.43)
+   })
+  }else{
+   const fill=fabric[(Math.floor(i/2)+seed)%fabric.length]
+   cloth.push({x,y,angle,sx:.87+r()*.14,sy:.76+r()*.43,tip:r()*4-4,cut:r(),fill})
+  }
  }
+ bunting(hang,cloth,true)
 }
 
-export function lamp(c,n,season){
+export function lamp(c,n,season,hang){
  const g=pen(c),{at,path,oval,line}=g
  const shape=n%3
  const body=['#79988a','#849da1','#77968f','#88a491'][n%4]
@@ -75,10 +75,10 @@ export function lamp(c,n,season){
  if(shape===1)oval(0,-164,3.3,3.4,brass,ink,1.14)
  if(season==='winter')return
  const side=n%2?1:-1
- if(n===1||n===4||n===6)at(side*23,-105,()=>{
-  if(season==='summer')chime(g,shape?'#efac78':'#94c8b5')
-  else sprig(g,season)
- },-side*.76,0,.76)
+ if(n===1||n===4||n===6){
+  if(season==='summer')chime(hang,side*23,-105,.76,shape?'#efac78':'#94c8b5',side===1?1:.71)
+  else at(side*23,-105,()=>sprig(g,season),-side*.76,0,.76)
+ }
  if(n===0||n===3||n===5){
   at(-side*13,-5,()=>{
    line('M-2 0 Q8 -6 5 -18','#738453',1.49)

@@ -184,6 +184,7 @@ namespace Mosslight
                     send(new {type="wheel", x=local.X/dpi, y=local.Y/dpi, deltaY=-ticks*100.0/120.0});
                 }
                 else if (message == DesktopGate.Down) Begin(p);
+                else if (message == DesktopGate.Right) Cancel(revert: true);
                 else if (message == DesktopGate.Cancel) Cancel();
                 else Advance(p, message == DesktopGate.Up, true);
             });
@@ -242,16 +243,18 @@ namespace Mosslight
             lastSent = now;
             Drag(end, false);
         }
-        void Drag(bool end, bool cancel)
+        void Drag(bool end, bool cancel, bool revert = false)
         {
             tracking = dragging = !end;
             send(new {type="drag", startX=start.X/scale, startY=start.Y/scale,
-                      x=last.X/scale, y=last.Y/scale, end=end, cancel=cancel});
+                      x=last.X/scale, y=last.Y/scale, end=end, cancel=cancel, revert=revert});
         }
-        public void Cancel()
+        // Losing the desktop (taskbar, another window, mode changes) ends
+        // capture. Only a deliberate right click asks to undo the gesture.
+        public void Cancel(bool revert = false)
         {
             tracking = false;
-            if (dragging) Drag(true, true);
+            if (dragging) Drag(true, true, revert);
         }
         public void Dispose()
         {
@@ -372,7 +375,7 @@ namespace Mosslight
             }
             if (!stopping && !cancelled)
             {
-                if (msg == Right) { cancelled = true; report(Cancel, p); }
+                if (msg == Right) { cancelled = true; report(Right, p); }
                 else if (msg == Move) report(Move, p);
             }
             return false; // Cursor motion and right clicks stay native.

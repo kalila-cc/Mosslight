@@ -1,3 +1,4 @@
+import {sway,glassHooks,striker} from './breeze.js'
 import {pen,tau} from '../render/pen.js'
 import {maple,drift} from './seasonalDetails.js'
 import {signRoutes} from './wayside.js'
@@ -102,21 +103,43 @@ function winter(g,type,v){
   puff(-6,-2,.95)
   break
  }
- case 'watering':puff(-10,-39,.74,.57)
+ case 'watering':puff(-37,-35,.32,.25);puff(22,-14,.31,.21)
  }
 }
 
-// Glass bell, brass clapper and a paper strip. Anchor the cord to a
-// hook or eave, with the paper blowing clear of the window frame.
-export function chime({path,line,oval},color){
- line('M0 0 V11 M0 20 V31',ink,1.48)
- oval(0,9,2.15,2.35,'#f0be6d',ink,1.19)
- path('M-10 23 Q-7 20 -8 17 C-8 5 8 5 8 17 Q7 20 10 23Z','#b7e3da',ink,1.51)
- line('M-5 17 q0 -4 4 -5 M2 17 l2 2','#fffef0',1.86)
- oval(0,22,9.46,2.21,'#8eafa4',ink,1.13)
- oval(0,24,2.62,2.43,'#edb566',ink,1.11)
- path('M-4 30 L4 28 Q6 39 10 45 L3 48 Q-2 41 -4 30Z',color,ink,1.19)
- line('M1 34 l2 5','#fff7db',1.45)
+// The shell rocks about the hook. Its striker pivots inside the glass,
+ // and a lighter slip of paper trails the knot below the striker.
+export function chime(hang,x,y,k,color,shelter=1){
+ hang(x,y,[-33*k,-4*k,36*k,54*k],(c,air)=>{
+  const {at,path,line,oval}=pen(c)
+  const t=air.time
+  const pull=sway(air,2.94)*shelter
+  const bell=-.22*pull
+  const clapper=-.28*striker(air)*shelter
+  const paper=-shelter*(.52*sway(air,3.63,-.72)+.25*air.side*air.cloth)
+  c.scale(k,k)
+  oval(0,.1,2.18,2.21,'#ecd09a',ink,1.08)
+  at(0,0,()=>{
+   line('M0 1V11',ink,1.42)
+   oval(0,9,2.26,2.67,'#f0be6d',ink,1.2)
+   path('M-10 23 Q-7 20 -8 17 C-8 5 8 5 8 17 Q7 20 10 23Z','#afe0d8',ink,1.52)
+   path('M-7 18Q-2 22 7 17L9 22H-9Z','#86bcb8',null)
+   oval(0,22,9.36,2.31,'#87a59b',ink,1.24)
+   at(-pull*1.92,0,()=>line('M-5 17 q0 -4 4 -5 M2 17 l2 2','#fffef0',1.85))
+   at(0,13,()=>{
+    line('M0 9V18',ink,1.38)
+    oval(0,11,2.68,2.51,'#edb566',ink,1.16)
+    at(0,17,()=>{
+     const width=.92-.23*air.cloth*(1+Math.sin(t*4.29))
+     const curl=.12*air.cloth*Math.sin(t*5.4+.7)
+     c.transform(width,0,curl,1,0,0)
+     path('M-4 0L4 -1 Q3 9 6 17L-2 19Q-5 8 -4 0Z',color,ink,1.25)
+     line('M-.8 4l.6 5 M.8 12l.3 1.4','#fff6db',1.62)
+     oval(0,1,1.08,1.05,ink)
+    },1,paper-bell-clapper*.6)
+   },1,clapper)
+  },1,bell)
+ })
 }
 function pumpkin({at,oval,path,line},fill){
  oval(0,0,20,4,'#7b603231')
@@ -141,12 +164,14 @@ export function sprig(g,season){
  }
 }
 
-export function festoon(c,type,v=0,season='spring'){
+export function festoon(c,type,v=0,season='spring',hang){
  const g=pen(c),{at}=g
  if(season==='winter')return winter(g,type,v)
  const summer=season==='summer',autumn=season==='autumn'
- function bell(x,y,k=1){
-  at(x,y,()=>chime(g,v%2?'#ffb18e':'#82c8c5'),k,-.065)
+ if(summer){
+  const hooks=glassHooks(type,v)
+  if(hooks)for(const [x,y,k] of hooks)chime(hang,x,y,k,v%2?'#ffb18e':'#82c8c5')
+  return
  }
  function trail(x,y,k=1,d=1){
   at(x,y,()=>sprig(g,season),d*k,0,k)
@@ -158,38 +183,30 @@ export function festoon(c,type,v=0,season='spring'){
  switch(type){
  case 'shop':{
   const y=[-104,-130,-124,-131][v]
-  if(summer){
-   bell(-[157,168,165,153][v],y,[.91,1.18,1.06,1.13][v])
-   if(v!==1)bell([157,155,162,153][v],y,v===0?.76:.9)
-  }else{
-   for(const d of [-1,1])trail(d*[157,158,162,152][v],v===0?-146:y-7,1.16,-d)
-   if(autumn)harvest([93,-90,69,-99][v],-1,[1.12,1.23,.96,.88][v])
-  }
+  for(const d of [-1,1])trail(d*[157,158,162,152][v],v===0?-146:y-7,1.16,-d)
+  if(autumn)harvest([93,-90,69,-99][v],-1,[1.12,1.23,.96,.88][v])
   break
  }
  case 'mill':
   if(autumn)harvest(-93,-2,1.12)
-  else if(summer)bell(-80,-121,.86)
   else trail(-80,-121,1.06)
   break
  case 'tent':
-  if(summer)bell(49,-131,1.01)
-  else if(autumn)harvest(78,-4,1.15)
+  if(autumn)harvest(78,-4,1.15)
   else trail(-35,-135,1.12)
   break
  case 'stall':
-  if(summer)bell(92,-101,.94)
-  else if(autumn)harvest(-84,-1,.86)
+  if(autumn)harvest(-84,-1,.86)
   else for(const d of [-1,1])trail(d*76,-151,1,-d)
   break
  case 'mail':
-  if(!summer)trail(24,-47,.76,-1)
+  trail(24,-47,.76,-1)
   break
  case 'cart':
   if(autumn&&v===1)harvest(48,-1,.73)
   break
  case 'sign':
-  if(!summer)trail(-4,-21,.59)
+  trail(-4,-21,.59)
   break
  case 'stump':
   if(autumn)at(v===3?-13:12,-34,()=>maple(g),.8,.73,.53)

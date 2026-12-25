@@ -6,8 +6,9 @@ import {base,ink,coat,neckBand,tail,ivory,duckCrown} from './coats.js'
 
 // Left shoulder at the first point of each torso contour.
 const shoulder={cat:[-24,-46],dog:[-21,-46],bun:[-22,-44],snow:[-24,-44],tux:[-23,-46],
- fox:[-19,-42],pup:[-21,-45],bear:[-23,-44],raccoon:[-22,-45],squirrel:[-20,-44],mouse:[-19,-45],duck:[-23,-47]}
-const cat=s=>['cat','snow','tux'].includes(s)
+ fox:[-19,-42],pup:[-21,-45],bear:[-23,-44],raccoon:[-22,-45],squirrel:[-20,-44],mouse:[-19,-45],duck:[-23,-47],otter:[-19,-45],tabby:[-23,-46],panda:[-22,-45],
+ collie:[-24,-44],ferret:[-19,-42],fawn:[-19,-42],cub:[-23,-44]}
+const cat=s=>['cat','snow','tux','tabby'].includes(s)
 function ease(x){x=clamp(x);return x*x*(3-2*x)}
 
 function duckHead(c,q){
@@ -35,7 +36,7 @@ function forelegs(c,s,q){
   paint('M-8 0 Q-7 -9 1 -6 Q8 -6 8 0 Q0 3 -8 0Z','#997558',1.6)
   trace('M0 -6 l2 -4',1.67)
  },1-ease(q/.55))
- const lifted=['fox','raccoon','bear','tux'].includes(s),tiny=s==='mouse'||s==='squirrel'
+ const lifted=['fox','raccoon','bear','tux','panda','cub','otter','fawn','ferret'].includes(s),tiny=s==='mouse'||s==='squirrel'
  for(const d of [-1,1]){
   const f=ease(q/.84+(d<0?0:-.07))
   if(s==='duck'){
@@ -45,7 +46,7 @@ function forelegs(c,s,q){
   const x=tiny?1+d*11:lifted?d*15:s==='dog'?5+d*6:s==='bun'?d*4.8:d*7
   const y=tiny?-21:lifted?-11:0
   at(x+(13+d*13-x)*f,y*(1-f),()=>{
-   const fur=s==='raccoon'?'#756b60':base[s]
+   const fur=s==='panda'?'#6b4941':s==='raccoon'?'#756b60':base[s]
    oval(0,-14,6,6,fur)
    paint('M-6 -17 Q-6 -12 -6.3 -6 C-7 1 1 1.6 5 -.8 Q9 -3 6.6 -9 L6 -17',fur,1.94)
    trace('M2.7 -.2 Q3 -1.5 2.3 -3',1.27)
@@ -57,8 +58,10 @@ function curlTail(c,s,q){
  const {at,path}=pen(c),{trace,paint}=nib(c,ink)
  if(!q)return
  at(-34-7*q,-10,()=>{
-  const fox=s==='fox'
+  const fox=s==='fox'||s==='collie'
   paint(fox?'M0 -9 Q-3 7 13 9 Q33 13 39 4 L36 1 L39 -2 Q29 -9 19 -6 Q9 -3 7 -11':'M0 -6 Q-2 7 13 9 Q29 11 36 8 C42 5 39 -5 32 -4 Q14 0 9 -8',s==='cat'?'#f2d7a6':s==='tux'?'#69635b':base[s],2)
+  if(s==='tabby')trace('M12 -1 l-1 8 M22 -1 l.4 8',3,'#bd7847')
+  if(s==='panda')trace('M9 -4 l-2 10 M18 -2 l-1 10 M28 -2 l1 10',5.3,'#f5b77a')
   if(s==='cat')trace('M15 -1 l-1 8 M22 -1 l.4 8',2.55,'#dfaf73')
   if(s==='raccoon')trace('M9 -4 l-2 8 M18 -2 l-1 10 M28 -2 l1 10',4.85,'#756b60')
   if(fox)path('M24 -5 L36 -2 L34 1 L37 4 Q34 9 23 8 L26 3 L21 2 L25 0 L21 -3',ivory,null)
@@ -69,7 +72,7 @@ export function sleeping(c,a,t,breath,curl=1,season,dir=a.dir||1){
  const {at}=pen(c),{trace}=nib(c,ink)
  const s=a.species,q=clamp(curl),v=t+(hash(a.id||s)%113)*.127
  const settle=ease(q),bow=q*(.56+.44*q),relax=ease((q-.14)/.86)
- const wrap=cat(s)||s==='fox'||s==='raccoon'
+ const wrap=cat(s)||s==='fox'||s==='raccoon'||s==='panda'||s==='collie'||s==='ferret'
  const dy=breath*.84*(1-q)
  // Keep the standing wag phase until the haunch takes its weight.
  const sway=Math.sin(v*2.15)*.09*(1-q)/(s==='squirrel'?.085:.14)

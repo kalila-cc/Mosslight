@@ -129,6 +129,34 @@ const {chromium}=require('playwright-core'), assert=require('node:assert/strict'
   await playing('autumn','day')
   assert.equal(await p.evaluate(()=>town.settings.music),40)
   assert.ok(tracks.every(url=>!url.endsWith('-morning.ogg')))
+  // Listen only through an OfflineAudioContext in this muted browser.
+  // The two areas must fade in an unpitched layer without replacing music.
+  const loopCount=await p.evaluate(()=>loops.length)
+  await p.evaluate(()=>town.observe('isle'))
+  await p.waitForFunction(n=>loops.length>n,loopCount)
+  await p.evaluate(()=>town.observe('valley'))
+  await p.waitForFunction(()=>loops.some(b=>b.buffer?.length===127103))
+  assert.equal(await p.evaluate(()=>new Set(loops.slice(-3).map(b=>b.context)).size),1)
+  await p.evaluate(()=>{town.config('ambient',false);town.config('music',0)})
+  await p.waitForFunction(()=>town.musicStatus==='off'&&loops.at(-1).context.state==='closed')
+  const bg=require('esbuild').buildSync({entryPoints:[path.resolve(__dirname,'../../src/audio/landscape.js')],bundle:true,globalName:'acoustic',format:'iife',write:false})
+  const offline=await browser.newPage()
+  await offline.addScriptTag({content:bg.outputFiles[0].text})
+  const rms=await offline.evaluate(async()=>{
+   const result={}
+   for(const key of ['wash','brook','pines']){
+    const ac=new OfflineAudioContext(2,48000*4,48000)
+    const fx=acoustic.landscape(ac)
+    fx.update(1,{[key]:1})
+    const samples=(await ac.startRendering()).getChannelData(0)
+    const level=Math.sqrt(samples.reduce((n,s)=>n+s*s,0)/samples.length)
+    result[key]=level
+    fx.close()
+   }
+   return result
+  })
+  for(const [key,level] of Object.entries(rms))assert.ok(level>.00065&&level<.013,key+' environmental level '+level)
+  console.log('Ambient beds at full gain (RMS)',rms)
   assert.deepEqual(errors,[])
   console.log('Passed silent legacy save, BGM controls, preview, season, clock, cancellation and restart')
  }finally{await browser.close()}

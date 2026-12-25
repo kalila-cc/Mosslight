@@ -45,9 +45,14 @@ export function responsePose(a,held){
 // arc on its way up, so the forearm never folds through the shoulder.
 export function responseArm(arm,r,head,view){
  if(arm.d!==r.free||r.kick||!arm.hand)return
- const {weight:k,phase,dir,bite,scale}=r
+ const {weight,phase,dir,bite,scale}=r
  const {shoulder,elbow,wrist,hand,d}=arm
  const eating=r.kind==='snack'
+ // Wait for the chest to turn towards the caller before Lang reaches
+ // out. Otherwise his waving hand crosses the back of his cap.
+ const wave=scale<1&&!eating
+ const k=wave?weight*ease((view.front-.02)/.89):weight
+ arm.open=eating?0:ease((k-.6)/.36)
  const sway=Math.sin(phase)
  const q=4*k*(1-k)
  const mouth=scale<1?21.3:16
@@ -55,7 +60,7 @@ export function responseArm(arm,r,head,view){
   d*(31+5*sway+3*q)
  const y=eating?mix(-40,head.y+1.8,bite)+1.15*r.chew*Math.sin(r.u*tau*10):
   -70+1.6*Math.cos(2*phase)+(scale<1?3:0)
- const px=mix(hand.x,x,k)+d*q*(eating?4:9)
+ const px=mix(hand.x,x,k)+d*q*(eating?4:wave?6.3:9)
  const py=mix(hand.y,y,k)
  const dx=px-shoulder.x,dy=py-shoulder.y
  const span=Math.max(.001,Math.hypot(dx,dy))
@@ -77,6 +82,8 @@ export function responseArm(arm,r,head,view){
  wrist.x=px+4.4*Math.sin(arm.angle)
  wrist.y=py-4.4*Math.cos(arm.angle)
  wrist.z=mix(wrist.z,25,k)
+ // Let the raised side of Lang's jersey unfold as he lifts his hand.
+ if(wave)arm.raglan=k*ease((view.front-.63)/.27)
  arm.response=r
 }
 
@@ -115,13 +122,16 @@ export function drawBread(c,arm){
 export function wavingPalm(c,arm){
  const {hand,response:r,d}=arm
  const {at,path,line}=pen(c)
- const k=ease((r.weight-.6)/.36)
+ const k=arm.open
  if(!k)return
+ // Open the fingers at the wrist without shrinking the whole palm to a dot.
+ const size=r.scale<1?.82+.18*k:k
  at(hand.x,hand.y,()=>{
+  if(r.scale<1)c.globalAlpha*=k
   path('M-4 3 Q-6 1 -6 -2 Q-6 -6 -4 -5 Q-4 -9 -1 -7 Q1 -10 3 -6 Q6 -7 6 -3 L5 2 Q1 6 -4 3Z','#ffebd4','#60402f',1.55)
   path('M-3 3 Q-9 0 -7 -3 Q-5 -4 -3 -1','#ffebd4','#60402f',1.4)
   line('M-1 -6 v1.7 M2.6 -5 v1.6 M-2 0 q1 -1 3 0','#c58765',.93)
- },d*k,.44*d*Math.sin(r.phase+.5),k)
+ },d*size,.44*d*Math.sin(r.phase+.5),size)
 }
 
 export function returnBall(c,kick){

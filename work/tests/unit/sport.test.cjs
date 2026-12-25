@@ -104,6 +104,30 @@ test('at the pier the boy turns toward the mooring, waves and lowers his hand be
   }
 })
 
+test('Lang turns to the caller before raising his free hand and relaxes it afterwards',()=>{
+  for(const dir of [-1,1])for(const umbrellaSide of [-1,0,1]){
+    const a={id:'lang',species:'human',state:'idle',dir,x:0,y:0}
+    const stride={dx:.05*dir,dy:-.999,facing:dir}
+    const options={season:'summer',stride,umbrellaSide}
+    residentRig(a,0,0,options,null)
+    let raised=0,back=0
+    for(let i=1;i<=120;i++){
+      a.reaction={kind:'call',dir,progress:i/120}
+      const {arms,view}=residentRig(a,i/60,0,options,null)
+      const free=arms.find(arm=>arm.response)
+      assert.equal(free.d,umbrellaSide?-umbrellaSide:-dir)
+      if(view.front<=0){
+        back++
+        assert(free.hand.y>free.elbow.y&&free.elbow.y>free.shoulder.y)
+      }
+      if(free.hand.y<free.shoulder.y-5&&view.front>.9)raised++
+      if(i===120)assert(free.hand.y>free.elbow.y)
+      if(umbrellaSide)assert(arms.find(arm=>arm.d===umbrellaSide).grip)
+    }
+    assert(back>12&&raised>25)
+  }
+})
+
 test('the normal seaside walk keeps a steady cadence at wallpaper and display frame rates',()=>{
   for(const fps of [24,30,60])for(const pace of [27,30]){
     const stride=trackSteps()

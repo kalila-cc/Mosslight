@@ -7,9 +7,13 @@ const builds={
  dog:[18.7,12.1,36,.99,21,6.9],pup:[18.5,12,35,1,22,6.9],fox:[21,11,37,1.02,24,6.2],
  bear:[17,14,37,1.08,18,8.4],raccoon:[18,12.7,35,.97,20,6.8],
  mouse:[14,10,25,.89,17,5.6],squirrel:[15.5,10.4,31,.92,18.5,6],
- bun:[14,11.6,36,1,16.5,6.7]
+ bun:[14,11.6,36,1,16.5,6.7],
+ otter:[20,12,33,.92,21.7,6.6],tabby:[19,12,35,.98,23,6.4],panda:[19.1,12.8,34,1.01,21.5,7.6],
+ ferret:[21,10.3,34,.88,24,5.6],fawn:[20.3,10.5,39,1.16,24,5.4],cub:[16.8,13.8,35,1.05,18,8.15],
+ collie:[20.2,12.6,37,1.09,22.5,7.1]
 }
-export const animalScale={cat:1.065,dog:1.085,bun:.905,squirrel:.92,fox:1,duck:.81,mouse:.75,bear:1.18,raccoon:1.02,snow:1.055,pup:1,tux:1}
+export const animalScale={cat:1.065,dog:1.085,bun:.905,squirrel:.92,fox:1,duck:.81,mouse:.75,bear:1.18,raccoon:1.02,snow:1.055,pup:1,tux:1,
+ otter:.97,seal:1,tabby:1.02,hermit:.81,panda:1.04,ferret:.862,fawn:1.04,cub:1.04,collie:1.112}
 export const ease=u=>(u=clamp(u),u*u*(3-2*u))
 export const mix=(a,b,t)=>a+(b-a)*t
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
@@ -62,7 +66,7 @@ export function advanceAnimal(a,s,dt,moving){
  s.yaw=wrap(s.yaw+step)
  s.neck+=clamp(clamp(s.spin*-.041,-.24,.24)*s.standing-s.neck,-dt*1.5,dt*1.5)
  if(!moving&&!s.standing){s.yaw=0;s.neck=0}
- if(s.standing<.98||!moving){s.contacts=null;return}
+ if(s.standing<.98||!moving||a.species==='hermit'||a.species==='seal'){s.contacts=null;return}
  const k=animalScale[a.species],x=Math.sin(s.yaw),y=Math.cos(s.yaw)
  const paws=a.species==='duck'?duckSteps(k,a.id,s,x,y):
   pawCycle(a.species,k,s.distance,hash(a.id),x,y,s.weight,s.stepDistance,s.run).paws
@@ -104,11 +108,11 @@ export function animalRig(a,k,t,input){
  const {paws,period}=pawCycle(s,k,input.distance??t*38,hash(a.id),x,y,weight,input.stepDistance,run)
  const phase=period*tau,rock=Math.sin(phase)*weight,pulse=Math.cos(phase*2)
  const flick=Math.sin(phase*2-.8)*weight,trail=Math.sin(phase-.7)*weight
- const rabbit=s==='bun',push=.71-.08*run
+ const rabbit=s==='bun',bear=s==='bear'||s==='cub',push=.71-.08*run
  const air=rabbit?Math.sin(Math.PI*clamp((period-push)/(1-push))):0
  const gather=rabbit?Math.sin(Math.PI*clamp((period-.35)/(push-.35))):0
- const rise=-(7.4*air-1.38*gather+(rabbit?.45:s==='bear'?.84:1.13)*(1-pulse))*weight
- const sway=(s==='bear'?2.35:rabbit?.55:1.23)*rock
+ const rise=-(7.4*air-1.38*gather+(rabbit?.45:bear?.84:1.13)*(1-pulse))*weight
+ const sway=(bear?2.35:rabbit?.55:1.23)*rock
  const open=ease((stand-.24)/.69), cx=sway*y-2*x*open,cy=rise+5.3*(1-stand)-1.2*side*stand
  const roll=(rabbit?.065:.023)*rock*x-.12*turn
  // The neck runs from the shoulder blades to the base of the skull.
@@ -133,7 +137,7 @@ export function animalRig(a,k,t,input){
   const r=thickness*(fore?1:rabbit?1.3:1.07)
   return {...p,top,bend,hock,foot,r,ground,lift,depth:mix(p.end*13,p.z,open)}
  }).sort((a,b)=>a.depth-b.depth)
- return {x,y,yaw,side,cx,cy,stand,open,stature,head,hip,shoulder,neck,roll,rise,rock,legs,flick,trail,phase,weight,turn}
+ return {x,y,yaw,side,cx,cy,stand,open,tuck:input.tuck||0,stature,head,hip,shoulder,neck,roll,rise,rock,legs,flick,trail,phase,weight,turn}
 }
 
 export function neckPose(head,shoulder,roll=0,stand=0,open=0,yaw=0){

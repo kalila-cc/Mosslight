@@ -1,0 +1,47 @@
+.hint .scope-cancel{pointer-events:auto;margin-left:12px;padding:0 2px 0 13px;border-left:1px solid #eed6a57a;color:#ffe0a2}
+.hint .scope-cancel:hover{text-decoration:underline}
+/* The entire surround must stay black, including during entry, on a
+   narrow window and with keyboard focus. All controls live in the glass. */
+.layer.scope-layer{z-index:102;isolation:isolate;color:#fff5da;background:#000}
+.scope-lens{
+ flex:none;width:min(96vw,96dvh,1536px);aspect-ratio:1;position:relative;
+ border-radius:50%;overflow:hidden;background:#000;animation:scope-exposure .22s ease-out;
+}
+.scope-lens canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;outline:none;touch-action:none;cursor:grab}
+.scope-lens canvas:active{cursor:grabbing}
+.scope-label,.scope-controls{
+ position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center;
+ gap:9px;pointer-events:none;white-space:nowrap;transition:opacity .24s;
+}
+.scope-label,.scope-controls div{
+ border-radius:32px;background:#132221c7;border:1px solid #ffe0a64a;
+ box-shadow:0 2px 8px #0a151524;
+}
+.scope-label{top:11%;padding:6px 15px;font-size:clamp(13px,1.8vmin,18px)}
+.scope-label svg{color:#ffda9d}
+.scope-label h2{font-size:1em;line-height:1.45;font-weight:700;letter-spacing:.055em}
+.scope-label span{font-size:.9em;letter-spacing:.02em;color:#f6e9cd;font-variant-numeric:tabular-nums}
+.scope-controls{bottom:11%;flex-direction:column;justify-content:center}
+.scope-controls>span{font-size:clamp(13px,1.65vmin,17px);letter-spacing:.035em;text-shadow:0 1px 4px #132626,0 1px 2px #132626}
+.scope-controls div{display:flex;align-items:center;gap:4px;padding:4px 6px;pointer-events:auto}
+.scope-controls button{display:grid;place-items:center;width:34px;height:34px;border-radius:50%}
+.scope-close{margin-left:6px;position:relative}
+.scope-close::before{content:"";position:absolute;left:-6px;height:16px;width:1px;background:#eed6a57a}
+.scope-controls button:disabled{opacity:.38;cursor:default}
+.scope-controls output{display:block;text-align:center;min-width:45px;color:#ffe0a2;font-size:16px;font-weight:700;font-family:Bahnschrift,"Segoe UI",sans-serif}
+.scope-controls button:not(:disabled):hover{background:#fce3b2;color:#493e32}
+.scope-layer button:focus-visible{outline:2px solid #ffedbd;outline-offset:1px}
+.scope-lens[data-quiet]:not(:has(button:focus-visible)) :is(.scope-label,.scope-controls){opacity:0}
+.scope-lens[data-quiet]:not(:has(button:focus-visible)) .scope-controls div{pointer-events:none}
+@media(max-width:440px),(max-height:440px){
+ .scope-label{top:15%;padding:4px 11px}
+ .scope-label svg,.scope-controls>span{display:none}
+ .scope-controls{bottom:15%}
+ .scope-controls div{gap:2px;padding:3px 5px}
+ .scope-controls button{width:30px;height:30px}
+}
+@keyframes scope-exposure{from{opacity:.18}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){
+ .scope-lens{animation:none}
+ .scope-label,.scope-controls{transition:none}
+}

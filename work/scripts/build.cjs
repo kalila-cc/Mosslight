@@ -1,6 +1,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const {buildSync} = require('esbuild')
+const {compileRoutes} = require('./routes.cjs')
 const postcss = require('postcss')
 const tailwind = require('tailwindcss')
 
@@ -32,7 +33,7 @@ async function build() {
   })
   const from = source('ui/styles.css')
   const to = path.join(out, 'town.css')
-  const sourceCss = [from, source('ui/season.css')].map(file => fs.readFileSync(file, 'utf8')).join('\n')
+  const sourceCss = [from, source('ui/season.css'), source('ui/journeys.css'), source('ui/telescope.css')].map(file => fs.readFileSync(file, 'utf8')).join('\n')
   const css = await postcss([tailwind({
     content: [source('ui/**/*.jsx').replaceAll('\\', '/')]
   })]).process(sourceCss, {from, to})
@@ -41,9 +42,9 @@ async function build() {
   const index = fs.readFileSync(source('ui/index.html'), 'utf8')
     .replace(/(src|href)="([^"]+\.(?:js|css))"/g, `$1="$2?v=${revision}"`)
   fs.writeFileSync(path.join(out, 'index.html'), index)
-  for (const file of ['simulation/life.js', 'simulation/weather.js']) {
-    fs.copyFileSync(source(file), path.join(out, path.basename(file)))
-  }
+  const simulation = fs.readFileSync(source('simulation/life.js'), 'utf8')
+  fs.writeFileSync(path.join(out, 'life.js'), compileRoutes(simulation))
+  fs.copyFileSync(source('simulation/weather.js'), path.join(out, 'weather.js'))
   const music = path.join(out, 'music')
   fs.mkdirSync(music, {recursive: true})
   for (const season of ['spring', 'summer', 'autumn', 'winter']) {

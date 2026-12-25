@@ -2,7 +2,8 @@ import {waterline} from '../simulation/coast.js'
 import {pen,clamp,random} from '../render/pen.js'
 import {shoreLife,waveFront} from './shoreLife.js'
 export {flyingGulls} from './shoreLife.js'
-import {drawJetty} from './jetty.js'
+import {openSea} from '../regions/art/channel.js'
+import {drawJetty,drawFerry} from './jetty.js'
 
 // Three curling wave fronts sharing a tide but out of phase along the
 // shore. Sample in world coordinates so dragging the view never moves surf.
@@ -70,7 +71,12 @@ export function surf(c,time,weather,left,top,right,bottom,actors){
    if(x<right+150&&x>left-150&&y>top-50&&y<bottom+50)shoal(c,t,x,y,Math.atan2(-70*Math.cos(k),317*Math.sin(k)))
   }
  }
- if(top<1590&&bottom>1170&&right>5320&&left<5870)drawJetty(c,time,weather.season,night,weather.kind)
+ const v=weather.ferry
+ if(v&&v.x>left-320&&v.x<right+320&&v.y>top-180&&v.y<bottom+200){
+  openSea(c,time,weather,{left,top,right,bottom})
+  drawFerry(c,time,weather)
+ }
+ if(top<1590&&bottom>1170&&right>5320&&left<5870)drawJetty(c,time,weather)
  if(actors.some(a=>a.action==='向小船挥手'||a.action==='朝小船打招呼')){
   at(5753,1203,()=>{
    line('M-6 -3 L-8 -9 M1 -4 L5 -12 M7 1 L14 -3','#a0663f',2.1)

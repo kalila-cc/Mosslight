@@ -23,7 +23,12 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
   const click=async q=>{await p.locator(q).click();await wait(350)}
   const shot=async name=>p.screenshot({path:artifact('follow-'+name+'.png')})
   await p.goto(appURL());await p.waitForSelector('.identity')
-  await p.evaluate(()=>{town.setHour(12);town.setSeason('spring')})
+  // Keep the farmer available for the invitations below. A dry plot can
+  // otherwise start a real watering round at any point during this walk.
+  await p.evaluate(()=>{
+   town.farm.beds.forEach(b=>town.farm.water(b))
+   town.setHour(12);town.setSeason('spring')
+  })
   await click('.identity .shuffle')
   await click('.picker-head button:has-text("人物")')
   assert.equal(await p.locator('.animal-grid button').count(),8)
@@ -81,6 +86,7 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
   await p.evaluate(()=>town.profile('farmer'))
   await click('.profile-follow')
   assert.equal(await p.evaluate(()=>town.id),'farmer')
+  assert.equal(await p.evaluate(()=>town.life.unavailable(town.hero())),'')
   assert.equal(await p.locator('[title="去菜园"]').count(),0)
   await p.keyboard.press('f');await wait(350);await shot('invite')
   assert.equal(await p.locator('.invite-grid button').count(),20)

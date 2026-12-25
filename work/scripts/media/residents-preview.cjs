@@ -28,7 +28,7 @@ footer{font-size:13px;margin-top:16px;color:#856c54}
 button:disabled{opacity:.55;cursor:not-allowed}
 #all{margin-left:auto;font-size:14px;padding:6px 12px}
 @media(max-width:790px){#residents{grid-template-columns:repeat(4,1fr)}nav{gap:6px}button,select{font-size:14px}}
-@media(max-width:510px){#residents button::before{display:none}#residents button{font-size:12px}main{padding:12px 0}h1{font-size:18px}#counter{font-size:12px}#all{font-size:12px;padding:6px}section{gap:8px;margin-bottom:10px}}
+@media(max-width:510px){#residents button::before{display:none}#residents button{font-size:12px}#residents{grid-template-columns:repeat(3,1fr)}main{padding:12px 0}h1{font-size:18px}#counter{font-size:12px}#all{font-size:12px;padding:6px}section{gap:8px;margin-bottom:10px}}
 </style>
 <main><header><h1>居民动作练习</h1><button id="all" aria-pressed="false">全员对比</button><output id="counter"></output></header>
 <nav id="residents" aria-label="选择居民"></nav>
@@ -39,6 +39,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
 <option value="0">向右走</option><option value="-20">右斜上 20°</option><option value="-45">右斜上 45°</option><option value="-90">背向走</option>
 <option value="-135">左斜上 45°</option><option value="180">向左走</option><option value="45">右斜下 45°</option><option value="90">迎面走</option></select>
 <select id="speed" aria-label="播放速度"><option value="1">正常速度</option><option value=".5">半速</option><option value=".25">四分之一速</option></select>
+<select id="season" aria-label="季节"><option value="spring">春装</option><option value="summer">夏装</option><option value="autumn">秋装</option><option value="winter">冬装</option></select>
 <select id="mood" aria-label="表情"><option value="auto">自然表情</option><option value="look">微笑</option><option value="happy">开怀笑</option><option value="blink">眨眼</option></select>
 <button id="rain" aria-pressed="false">撑伞</button><select id="side" aria-label="握伞的手"><option value="1">左手</option><option value="-1">右手</option></select><button id="bones" aria-pressed="true">显示骨架</button><button id="run" aria-pressed="false" hidden>阿浪跑步</button></nav>
 <footer><span>拖动画面或滑杆定格转身，空格键播放或暂停，按 → 前进一帧</span><span>苔灯日和</span></footer></main>

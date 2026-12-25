@@ -1,53 +1,13 @@
+import {trailSamples,paintRoads,scatter,approaches} from './trails.js'
 import {strandTile} from './strand.js'
 import {maple} from './seasonalDetails.js'
 import {pen,random,canvas,tau} from '../render/pen.js'
-const routes=[
- 'M-310 1070 Q370 1150 732 906 T1350 1185 Q1530 1280 1730 1221 C1990 1160 2100 1350 2320 1284 Q2630 1200 2720 1000 T3328 829 C3539 821 3703 746 3890 773 C4034 795 4143 811 4304 767 S4555 747 4666 777 Q4795 779 4890 733 T5166 744',
- 'M1670 -240 Q1630 366 1870 765 C1937 881 1802 1037 1812 1199 S1755 1420 1878 1634 Q1970 1787 1698 2010 T1510 2910',
- 'M-200 2029 Q301 2129 656 1948 T1090 1719 Q1398 1648 1468 1449 T1810 1242',
- 'M3200 2240 Q2950 1898 2675 1790 T2314 1448 Q2212 1182 2410 946 Q2548 796 2824 809 C3220 886 3144 1192 3533 1257 Q4033 1364 4462 1246 T4922 1378 Q5001 1420 5180 1430',
- 'M755 883 Q933 830 1198 892 Q1660 962 1875 787 Q2020 638 2380 861',
- 'M766 1830 Q1190 1660 1382 1944 T2010 2047 Q2440 1947 2700 1740',
- 'M2980 2010 Q3280 2111 3428 1948 Q3471 1885 3456 1690 T3543 1255 Q3733 1034 3557 804',
- 'M3448 1904 Q3686 2077 4100 2021 T4549 1796 Q4485 1427 4554 1231',
- 'M3618 1087 C3765 1098 3924 1044 4090 1062 S4400 1126 4572 1088 Q4696 1073 4815 1126 Q4935 1177 5076 1211'
-]
-const lanes=['M1561 1072 C1537 1177 1631 1224 1680 1232','M786 634 Q717 761 830 870','M2575 687 Q2558 832 2730 863','M2780 1541 Q2763 1750 2614 1746','M1718 1853 Q1733 1954 1815 2019','M1320 1550 Q1062 1279 825 1320','M2063 1291 Q2399 1257 2628 1411',
- 'M3398 731 L3400 835','M3480 1087 Q3467 1177 3582 1232','M3954 475 C3985 572 3916 660 3963 786 S3961 966 3975 1064','M4346 475 C4290 600 4375 697 4340 769 Q4329 831 4358 921 T4349 1081',
- 'M3483 1586 Q3503 1404 3848 1424 T4315 1411 Q4490 1398 4530 1485','M3989 1933 L4009 2031','M3027 1562 Q3140 1447 3460 1494',
- 'M1911 558 C1892 617 1823 550 1762 614','M632 1244 C642 1328 734 1337 825 1320']
-// Sample the winding lanes once. Each verge follows its own pencil line, so
-// boundaries stay continuous while moving from one cached plot to the next.
-function strokes(list,width){
- const samples=[]
- for(const [i,d] of list.entries()){
-  const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',d)
-  const len=p.getTotalLength(),r=random(5367+24*i),gap=12
-  for(let s=0;s<len+gap;s+=gap){
-   const q=p.getPointAtLength(Math.min(s,len)),rad=width*(1+Math.sin(.016*s)*.068+Math.sin(.034*s+.95)*.061)+r()*3
-   samples.push([q.x,q.y,rad])
-  }
- }
- return samples
-}
-const strokesAt=[...strokes(routes,53),...strokes(lanes,30)]
-// Feet round the inside of a bend. Blend a short arc into both verges
-// at the busiest corners, leaving room for the plots and flowerbeds.
-function wornCorner(x,y,sx,sy,radius){
- for(let n=0;n<=8;n++){
-  const a=n*tau/32,reach=radius+22,brush=14+8*Math.sin(2*a)
-  strokesAt.push([x+sx*(radius-reach*Math.cos(a)),
-                  y+sy*(radius-reach*Math.sin(a)),brush,true])
- }
-}
-for(const bend of [
- [3914,719,-1,-1,38],[3980,712,1,-1,32],[3916,832,-1,1,44],[4001,846,1,1,35],
- [4302,699,-1,-1,32],[4381,688,1,-1,45],[4304,835,-1,1,38],[4370,815,1,1,52],
- [3934,1007,-1,-1,32],[4007,1009,1,-1,29],[4325,1035,-1,-1,35],[4395,1036,1,-1,40],
- [3652,832,1,1,49],[3658,1021,1,-1,35],[3456,1175,-1,-1,48],
- [1585,2030,-1,-1,34]
-])wornCorner(...bend)
-for(let [x,y,r] of [[3958,777,68],[4352,761,64],[3967,1065,52],[1804,1217,100],[1570,1244,65],[2696,1747,93],[2529,823,68],[825,872,62],[1833,2002,73],[1762,2032,68],[1359,1184,67],[2261,1284,70]])strokesAt.push([x,y,r])
+import {streets,footpaths} from './roads.js'
+export {routes,lanes} from './roads.js'
+
+const strokesAt=trailSamples([...streets,...footpaths])
+// Width at the town squares follows the space left by the shop steps.
+for(const apron of [[1816,1245,80],[1588,1258,57],[2696,1741,68],[2584,843,52],[825,855,48],[2257,1250,62]])strokesAt.push(apron)
 const gsize=640,groundMap=new Map()
 // Overlapping pools of pale colour, with uneven lobes and a dry edge.
 const washes=Array.from({length:14},(_,i)=>{
@@ -167,7 +127,7 @@ function meadowDetail(brush,x,y,s,u,season){
 // Vary the depth of the snow before merging the road strokes. At crossings
 // every travelled strip clears the snow left by the neighbouring strips.
 function winterRoad(c,pts){
- const tracks=pts.map(([x,y,r])=>{
+ const tracks=pts.filter(p=>(p[4]??1)>.22).map(([x,y,r])=>{
   const depth=5*Math.sin(.039*x+.017*y)+4*Math.sin(.058*y-.019*x)+3*Math.cos(.096*x-.074*y)
   return [x,y,r,depth]
  })
@@ -234,14 +194,9 @@ function tile(i,j,season){
  })
  const pts=strokesAt.filter(([x,y,r])=>near(x,y,r+24))
  if(season==='winter')winterRoad(c,pts)
- else for(const [index,extra] of [6,4,1,-5,-13].entries()){
-  const color=field[index+1]
-  c.fillStyle=color;c.beginPath()
-  for(let [x,y,r] of pts){
-   c.moveTo(x+r+extra,y);c.arc(x,y,r+extra,0,tau)
-  }
-  c.fill()
- }
+ else paintRoads(c,pts,[6,4,1,-5,-13].map((d,i)=>[d,field[i+1]]))
+ scatter(c,pts)
+ approaches(c,'town',bx,by,im.width,season)
  // Hash each sampled path position independently so the same fallen
  // leaves and petals appear on both sides of any tile boundary.
  if(season==='autumn'||season==='spring')for(const [x,y,rad,bend] of pts){
@@ -258,7 +213,7 @@ function tile(i,j,season){
   },.54+r()*.48,r()*2-.97,.64)
  }
  const paving=random(56)
- for(let [x,y,angle] of [[1560,1129,.03],[2590,721,.05],[785,689,-.05],[2780,1619,-.09],[1460,1219,1.25],[1877,1292,1.77],[1932,1240,1.67],[1214,1129,1.87],[1652,1364,.91],[1745,1214,1.32],[2468,967,.7],[1158,1654,.35],[2297,1256,-.9],[2654,1700,.18],[857,894,.5],[1788,1900,.25]]){
+ for(let [x,y,angle] of [[1460,1219,1.25],[1877,1292,1.77],[1932,1240,1.67],[1214,1129,1.87],[1652,1364,.91],[1745,1214,1.32],[2468,967,.7],[1158,1654,.35],[2297,1256,-.9],[2654,1700,.18],[857,894,.5]]){
   const k=paving()*.3+.82
   for(let n=0;n<6;n++){
    let u=(n%2?1:-1)*(12+paving()*5),v=n*12+5,xx=x+u*Math.cos(angle)-v*Math.sin(angle),yy=y+u*Math.sin(angle)+v*Math.cos(angle)

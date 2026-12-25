@@ -32,7 +32,7 @@ function postmark(c,a){
  c.restore()
 }
 
-function compose(el,a,date,view){
+function compose(el,a,date,view,where=areaAt){
  const {width:w,height:h}=el,card=document.createElement('canvas')
  const scale=Math.min(w/760,Math.max(w/1280,Math.min(w,h)/800,0.68),2.5)
  const edge=Math.round(28*scale),foot=Math.round(112*scale)
@@ -47,7 +47,7 @@ function compose(el,a,date,view){
  c.textBaseline='middle'
  c.font='bold 28px "Microsoft YaHei",sans-serif'
  c.fillStyle='#405c4c'
- c.fillText(document.title+' · '+areaAt(view||a),3,0,335)
+ c.fillText(document.title+' · '+where(view||a),3,0,335)
  c.translate(w/scale-42,0)
  c.font='20px "Microsoft YaHei",sans-serif'
  c.fillStyle='#82664d'
@@ -77,7 +77,7 @@ export function takePostcard(el,m){
  pending={model:m,timer:setTimeout(()=>finish('未收到保存结果，请检查明信片文件夹'),20000)}
  try{
   if(!el.width||!el.height)throw new Error()
-  const card=compose(el,m.hero(),date,m.view)
+  const card=compose(el,m.hero(),date,m.view,m.region?.areaAt)
   const data=card.toDataURL('image/png')
   if(!data.startsWith('data:image/png;base64,'))throw new Error()
   if(host)host.postMessage({type:'postcard',data})

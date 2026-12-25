@@ -13,8 +13,9 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
    const proto=CanvasRenderingContext2D.prototype,original=proto.setTransform
    proto.setTransform=function(...args){
     if(this.canvas.id==='town'&&args.length===6&&args[0]>0&&args[4]!==0){
-     const k=this.canvas.width/innerWidth
-     window.frameOffset={x:args[4]/k,y:args[5]/k,scale:args[0]/k}
+     const k=this.canvas.width/innerWidth,scale=args[0]/k
+     window.lensSettled=window.frameOffset?.scale===scale
+     window.frameOffset={x:args[4]/k,y:args[5]/k,scale}
     }
     return original.apply(this,args)
    }
@@ -60,7 +61,11 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
   await wait(120)
   const half=await frame()
   assert(Math.abs(half.x-a.x-150)<1.2&&Math.abs(half.y-a.y-55)<1.2)
-  await p.mouse.move(835,455,{steps:4});await p.mouse.up()
+  await p.mouse.move(620,p.viewportSize().height+35)
+  await p.mouse.move(605,375);await p.mouse.up()
+  await wait(125)
+  assert.deepEqual(await frame(),half,'re-entering the window must not pull the map back')
+  await p.mouse.down();await p.mouse.move(685,400,{steps:4});await p.mouse.up()
   await wait(220)
   const after=await frame()
   assert(Math.abs(after.x-a.x-230)<1.2&&Math.abs(after.y-a.y-80)<1.2)
@@ -139,7 +144,9 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
   assert(Math.abs(delta(done,closer,270,'y'))<1)
   assert.equal(await ret.count(),1)
   await scrollCamera(100)
-  await p.waitForFunction(z=>Math.abs(frameOffset.scale/z-1)<.003,done.scale)
+  // Dragging pauses wheel easing. Wait for two actual paints at the same
+  // scale so the final easing step cannot be mistaken for a cancelled pan.
+  await p.waitForFunction(z=>window.lensSettled&&Math.abs(frameOffset.scale/z-1)<.003,done.scale)
   assert.equal(await count(),before)
   const dock=await p.locator('.dock').boundingBox()
   await drag(182,123,true,{startX:dock.x+dock.width/2,startY:dock.y+20})
@@ -155,8 +162,11 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
   await send({type:'click',x:680,y:260})
   assert.equal((await target())?.command,'call')
   const n=await count()
-  await drag(552,295);await drag(605,330,true,{cancel:true})
+  await drag(552,295);await wait(160)
+  const edge=await frame()
+  await drag(605,330,true,{cancel:true})
   await wait(200)
+  assert.deepEqual(await frame(),edge,'a desktop interruption moved the map')
   assert.equal(await count(),n)
   assert.equal(await p.locator('.dock button[aria-pressed=true]').innerText(),'唤过来')
   await p.screenshot({path:artifact('pan-desktop.png')})

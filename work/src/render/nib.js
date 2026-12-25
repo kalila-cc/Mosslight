@@ -1,3 +1,4 @@
+import {measure} from './measure.js'
 import {hash, random, tau} from './pen.js'
 // Fine-line nib. Sample once per authored stroke, including pressure, paper drag
 // and the little lift at the end. All geometry is cached and stable on screen.
@@ -6,10 +7,10 @@ function contour(d,width,texture){
  const key=width+'@'+texture+'@'+d
  let cached=collection.get(key)
  if(cached)return cached
- const g=document.createElementNS('http://www.w3.org/2000/svg','path'),out=new Path2D(),rng=random(hash(d))
+ const out=new Path2D(),rng=random(hash(d))
  for(let sub of d.split(/(?=M)/g)){
   if(!sub.trim())continue
-  g.setAttribute('d',sub)
+  const g=measure(sub)
   const length=g.getTotalLength()
   if(!length)continue
   const count=Math.max(4,Math.ceil(length/1.28)), closed=/z\s*$/i.test(sub)
@@ -32,7 +33,7 @@ function contour(d,width,texture){
   for(let i=right.length-1;i>=0;i--)out.lineTo(...right[i])
   out.closePath()
  }
- if(collection.size>1200)collection.clear()
+ if(collection.size>=1536)collection.delete(collection.keys().next().value)
  collection.set(key,out)
  return out
 }

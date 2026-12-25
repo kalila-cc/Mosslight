@@ -427,10 +427,11 @@ test('the weather hour drives the shift while journal time stays on the real clo
   const places=[{...food,name:'出炉的面包篮'}];
   const saved=simulate({people,places}).serialize();
   Object.assign(saved.residents[0].brain,{goal:{x:700,y:710,place:'food'}});
-  for (const [hour,state] of [[0,'sleep'],[8,'idle']]) {
+  for (const [hour,working] of [[0,false],[8,true]]) {
     const g=simulate({people,places,saved});
     g.advance(.1,{...(hour===0?moon:sun),hour});
-    assert.equal(g.actors[0].state,state);
+    assert.equal(g.actors[0].state,'idle');
+    assert.equal(g.actors[0].action==='把第一炉面包装好',working);
     assert.equal(g.serialize().at,origin+100);
   }
 });
@@ -448,24 +449,29 @@ function onArrival(person,place,weather,seed=1){
   assert.equal(g.serialize().residents[0].brain.lastPlace,place.id);
   return g;
 }
-test('human bedtime requires both night hours and darkness',()=>{
+const bakerAtHome={...baker,home:{x:baker.x,y:baker.y}};
+test('only a resident at their own door can fall asleep at night',()=>{
   for(const [hour,daylight,sleep] of [
     [4,0,true],[5,0,false],[12,0,false],[21,0,false],
     [22,.32,false],[22,.31,true],[23,1,false],[0,0,true]
   ]){
-    const g=onArrival(baker,bakery,{kind:'clear',hour,daylight});
+    const weather={kind:'clear',hour,daylight};
+    const g=simulate({people:[bakerAtHome]});
+    g.advance(.1,weather);
     assert.equal(g.actors[0].state,sleep?'sleep':'idle',JSON.stringify({hour,daylight}));
+    assert.notEqual(onArrival(baker,bakery,weather).actors[0].state,'sleep','a workplace is not a bed');
   }
 });
 test('switching from midnight to daytime wakes a sleeper on the first tick, including old saves',()=>{
-  const g=onArrival(baker,bakery,{...moon,hour:0});
+  const g=simulate({people:[bakerAtHome]});
+  g.advance(.1,{...moon,hour:0});
   assert.equal(g.actors[0].state,'sleep');
   const saved=g.serialize();
   delete saved.residents[0].brain.playerAction;
   const day={...sun,hour:12};
   g.advance(.1,day);
   assert.notEqual(g.actors[0].state,'sleep');
-  const restored=simulate({people:[baker],places:[bakery],saved,now:saved.at});
+  const restored=simulate({people:[bakerAtHome],saved,now:saved.at});
   restored.tick(0,saved.at,day);
   assert.notEqual(restored.actors[0].state,'sleep');
   assert.equal(restored.serialize().at,saved.at);
@@ -554,24 +560,88 @@ test('camp: human and animal paths skirt the painted canvas and guy rope, even o
   g.advance(16,sun,()=>clearFeet(pet));
 });
 
-test('the cat walks both ways on the slanted jetty without stepping off either side',()=>{
+test('the cat walks both ways on the right-bank jetty without stepping off either side',()=>{
   const {blocks,places,scenery}=layout(),pond=scenery.find(o=>o.type==='pond');
-  const g=simulate({blocks,places,people:[{...mochi,x:828,y:1755}]}),pet=g.actors[0];
+  const g=simulate({blocks,places,people:[{...mochi,x:1156,y:1605}]}),pet=g.actors[0];
   // Independent positions read from the wooden planks in the winter proof.
-  for(const [x,y] of [[768,1600],[803,1750],[767,1596],[765,1768]]){
+  for(const [x,y] of [[958,1588],[1130,1616],[968,1571],[1146,1590]]){
     g.act('call',x,y,pet.id);
     assert(pet.target);
     let deckSamples=0;
     for(let i=0;i<180&&pet.target;i++){
       g.advance(.1);
-      const dx=pet.x-pond.x,dy=pet.y-pond.y;
-      if(dy>=0)continue;
+      const dx=(pet.x-pond.x)/pond.k,dy=(pet.y-pond.y)/pond.k;
+      if(dx>=260)continue;
       deckSamples++;
-      assert(dy>=-108 && Math.abs(dx-(10+dy*.23))<45,'off jetty at '+dx+','+dy);
+      assert(dx>=141 && Math.abs(dy+134)<36,'off jetty at '+dx+','+dy);
     }
     assert(deckSamples>0);
     assert(Math.hypot(pet.x-x,pet.y-y)<.01);
   }
+});
+
+test('fishing reserves the right pier, survives a save and yields to a new command or weather',()=>{
+  const {blocks,places,people}=layout(),pier=places.find(p=>p.kind==='angling');
+  const [fisher,teacher,kitty]=['fisher','book','mochi'].map((id,i)=>({...people.find(p=>p.id===id),x:1135+i*114,y:1610+i*168}));
+  let sim=simulate({blocks,places,people:[fisher,teacher,kitty]});
+  const actor=()=>sim.actors[0],day={...sun,hour:10};
+  const go=id=>sim.approach(id,pier.id);
+  assert(go('fisher'));
+  assert.equal(go('book'),false);
+  assert.equal(go('mochi'),false);
+  for(let i=0;i<300&&!actor().activity;i++)sim.advance(.1,day);
+  assert.equal(actor().activity,'fishing');
+  assert(Math.hypot(actor().x-pier.x,actor().y-pier.y)<.02);
+  assert.equal(actor().dir,-1);
+  sim.advance(6,day);
+  const cast=sim.fishing(actor());
+  assert(cast.age>=5.99&&cast.age<=6.11);
+  assert.equal(go('book'),false);
+  sim=simulate({blocks,places,people:[fisher,teacher,kitty],saved:sim.serialize(),now:sim.now()});
+  assert.deepEqual(sim.fishing(actor()),cast);
+  sim.advance(.1,day);
+  assert(go('fisher'));
+  assert(sim.fishing(actor()).remaining<=2.36);
+  sim.advance(2.5,day);
+  assert(!sim.fishing(actor()));
+  assert(go('fisher'));
+  sim.advance(.6,day);
+  assert(sim.fishing(actor()));
+  sim.advance(.3,{...day,kind:'rain'});
+  assert(sim.fishing(actor()).remaining<2.36);
+  sim.advance(2.4,{...day,kind:'rain'});
+  assert(!sim.fishing(actor()));
+  assert.equal(go('fisher'),false);
+  sim.advance(.3,day);
+  assert(go('fisher'));
+  sim.advance(.3,day);
+  sim.act('call',1160,1670,'fisher');
+  assert(!sim.fishing(actor()));
+  assert(go('mochi'));
+  for(let i=0;i<700&&!sim.actors[2].activity;i++)sim.advance(.1,day);
+  assert.equal(sim.actors[2].activity,'watch-fish');
+  assert(!sim.fishing(sim.actors[2]));
+});
+
+test('the boatman fishes of his own accord, returns the fish once, and goes home for the night',()=>{
+  const {blocks,places,people}=layout(),pier=places.find(p=>p.kind==='angling');
+  const fisher=people.find(p=>p.id==='fisher'),day={...sun,hour:9};
+  const sim=simulate({blocks,places,people:[fisher]});
+  const actor=sim.actors[0];
+  for(let i=0;i<600&&!sim.fishing(actor);i++)sim.advance(.5,day);
+  assert.equal(actor.activity,'fishing');
+  const saved=sim.serialize();
+  saved.residents[0].brain.bite=true;
+  const back=simulate({blocks,places,people:[fisher],saved,now:sim.now()});
+  const a=back.actors[0];
+  back.advance(28,day);
+  assert.equal(back.journal.filter(i=>i.text.includes('钓到一条小鱼')).length,1);
+  assert(back.approach(a.id,pier.id));
+  for(let i=0;i<300&&!back.fishing(a);i++)back.advance(.1,day);
+  assert.equal(a.activity,'fishing');
+  back.advance(100,{...moon,hour:23});
+  assert.equal(a.state,'sleep');
+  assert(Math.hypot(a.x-fisher.home.x,a.y-fisher.home.y)<76);
 });
 
 test('pasture rails form a closed loop with solid corners and an unobstructed approach',()=>{
@@ -616,10 +686,11 @@ test('town ground: solid bases block shortcuts, doorsteps, pier and props stay r
   assert(call(1648,1908)>18);
   assert(call(968,1644)>10);
   assert.equal(call(1734.5,1954),0,'tent door');
-  assert.equal(call(784,1618),0,'jetty');
+  assert(call(784,1618)>80,'old jetty is open water');
+  assert.equal(call(968,1585),0,'east jetty');
   for(let i=0;i<800&&pet.target;i++)g.advance(.1);
   assert.equal(pet.target,null);
-  assert(Math.hypot(pet.x-784,pet.y-1618)<.01,'walk onto jetty');
+  assert(Math.hypot(pet.x-968,pet.y-1585)<.01,'walk onto jetty');
 });
 
 
